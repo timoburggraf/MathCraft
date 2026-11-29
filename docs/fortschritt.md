@@ -45,7 +45,15 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft (root) führt Timo per `sudo`-Befe
 | 4 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | offen | |
 | 5 | Release 1.27, Ausrollen (Timo sudo), Tablet koppeln + installieren, Nachweis | Hauptmodell | Foto + Elternseite | offen | |
 
+## Ergebnis 29.11.2026, 12:13
+
+Dienst ausgerollt (`/opt/mathcraft/releases/v3-20261129`, Rückweg im Ausrollskript), 1.27 auf Eriks Handy (94775add) und
+Tablet (03676d8c, neu gekoppelt). Beide zeigen denselben Stand (Fotos: Level 10, 39 Sterne, 7/16 Abzeichen, 7 gemeistert,
+Weiterspielen Weltraum Stufe 4). Gegenprüfung AP-4: 2 Blocker (Denk-Check-Zwischenstand, Sterne vs. Paketfassung) behoben.
+Offen (Entscheidung Timo): „Alles löschen“ wirkt nur lokal; Gruppe hängt am Spielernamen.
+
 ## Erkenntnisse
+- Nach dem Koppeln gleicht das Tablet erst nach „Jetzt übertragen“ bzw. dem nächsten Takt ab; „Jetzt abgleichen“ direkt nach der Kopplung blieb ohne Wirkung (nicht weiter untersucht).
 
 - Flask sortiert JSON-Schlüssel: „erste Fertigkeit“ im Test war keine der doppelt geübten → Test prüfte nichts (Mutation blieb grün). Gezielte IDs prüfen.
 - Eriks Handy: Redmi Note 10 Pro, 192.168.0.79:5555 (adb gekoppelt 29.11.), MathCraft 1.26.
