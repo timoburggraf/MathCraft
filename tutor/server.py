@@ -221,6 +221,38 @@ def build_app(security_config=None):
         return jsonify(ok=True, ack=ack, neu=neu, wishes=SP.wuensche_lesen(),
                        plan=plan.get("plan") or [], denkcheck=anforderung)
 
+    @app.post("/stand")
+    def stand():
+        """Gemeinsamer Lernstand (1.27): Stand des Geräts aufnehmen, gemeinsamen zurückgeben.
+
+        Signiert wie /sync. Geteilt wird nur zwischen Geräten mit demselben
+        Spielernamen; ein Gerät liefert ausschließlich seinen eigenen Stand.
+        Ein avatar-Feld wird weder gelesen noch zurückgegeben (Z1).
+        """
+        import abgleich
+        roh = request.get_data(cache=False)
+        if len(roh) > MAX_BODY:
+            return jsonify(error="Ladung zu groß"), 413
+        try:
+            d = json.loads(roh.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            return jsonify(error="kein lesbares JSON"), 400
+        if not isinstance(d, dict):
+            return jsonify(error="kein Objekt"), 400
+        if d.get("dev") != g.device["dev"]:
+            return jsonify(error="Dieses Gerät darf nur den eigenen Lernstand übertragen"), 403
+        if g.device["dev"] in SP.ignorierte():
+            return jsonify(error="nicht mitgezählt"), 409
+        try:
+            antwort = abgleich.stand_aufnehmen(access.home, d)
+        except abgleich.NameFehlt:
+            return jsonify(error="Spielername fehlt"), 409
+        except (ValueError, TypeError, OverflowError, RecursionError, AttributeError, KeyError):
+            return jsonify(error="Meldung unbrauchbar"), 400
+        except (OSError, RuntimeError):
+            return jsonify(error="gemeinsamer Stand nicht verfügbar"), 500
+        return jsonify(ok=True, **antwort)
+
     @app.post("/tutor")
     def tutor():
         """Den Tutor von Hand anstoßen — für die Elternseite und zum Ausprobieren."""

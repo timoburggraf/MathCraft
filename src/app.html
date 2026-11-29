@@ -424,6 +424,54 @@ input.srv::placeholder{color:rgba(255,255,255,.22)}
   .rob-cell{width:38px;height:38px;font-size:17px}
   .rob-fig{width:20px;height:20px}
 }
+/* ---------------------------------------------------------------- Tablet
+   Ab 600 px kurzer Bildschirmseite (Tablet, Notebook) gibt es mehr Platz:
+   breitere Seite, größere Schrift, im Querformat zwei Spalten mit einer
+   Motivationsspalte (Bild und Satz des Tages, nächstes Level und Abzeichen,
+   aktuelle Welt). Beim Üben größere Aufgabenkarten und Knöpfe. Das Handy
+   (TABLET false) bleibt unverändert. */
+body.tablet{font-size:19px}
+body.tablet .app{max-width:1200px;padding:0 28px 70px}
+body.tablet .hero{margin:0 -28px 20px;height:330px}
+body.tablet h1{font-size:38px}
+body.tablet .btn{padding:17px 22px;font-size:18px}
+.tcols>*{min-width:0}
+.tside{display:grid;gap:14px;margin-top:14px;align-content:start}
+@media (min-width:1000px){
+  body.tablet .tcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}
+  body.tablet .tside{margin-top:0;position:sticky;top:16px}
+}
+.motiv{position:relative;overflow:hidden;border-radius:var(--r);border:1px solid var(--line);min-height:250px;
+       display:flex;align-items:flex-end}
+.motiv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.motiv::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(8,6,22,.88))}
+.motiv .on{position:relative;z-index:1;padding:18px 20px}
+.motiv .zitat{font-size:25px;font-weight:800;line-height:1.2;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.kapitel{position:relative;overflow:hidden;padding:0}
+.kapitel img{width:100%;height:150px;object-fit:cover;display:block;opacity:.85}
+.kapitel .in{padding:14px 18px 16px}
+.ziel{display:flex;gap:14px;align-items:center}
+.ziel .e{font-size:34px;width:52px;text-align:center;flex:none}
+body.tablet .stop{margin:0 -28px;padding-left:28px;padding-right:28px}
+body.tablet.insession .app{max-width:980px;padding-top:6px}
+body.tablet.insession .roundlbl{margin-top:2vh}
+body.tablet .q{padding:34px 30px 26px}
+body.tablet .q .word{font-size:34px}
+body.tablet .q .word.sm{font-size:26px}
+body.tablet .q .big{font-size:58px}
+body.tablet .q .sub{font-size:19px}
+body.tablet .opt{padding:20px 22px;font-size:21px}
+body.tablet .chip{padding:16px 24px;font-size:26px;min-width:76px}
+body.tablet .pcard{padding:18px 14px;font-size:19px;min-height:68px}
+body.tablet .pad button{min-height:68px;font-size:30px}
+body.tablet .disp{font-size:44px;min-height:76px}
+body.tablet .story{font-size:19px}
+body.tablet .fb{font-size:20px;padding:18px 20px}
+body.tablet .fb .sol{font-size:19px}
+body.tablet .tip,body.tablet .info{font-size:18.5px}
+@media (min-width:1000px){ body.tablet .opts{grid-template-columns:1fr 1fr} }
+body.tablet.insession::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:var(--tbild, none) center/cover no-repeat;opacity:.08}
 </style>
 </head>
 <body>
@@ -554,7 +602,8 @@ const freshState = () => ({
            // {disziplin: stufe}. Wie der Klassen-Einstieg nur ein Boden, nie eine
            // Decke (siehe zielStufe()).
            checkBoden:{}},
-  // skillId -> {l:Level, d:fällig ab (ms), c:richtig, w:falsch, h:letzte Antworten}
+  // skillId -> {l:Level, d:fällig ab (ms), c:richtig, w:falsch, h:letzte Antworten,
+  // t:Zeit der letzten Bewertung (ms, für den Abgleich: welche Übung ist jünger?)}
   // h ist das Kurzzeitgedächtnis: c und w summieren über Monate und verdecken
   // damit genau das, worauf es ankommt — was zuletzt passiert ist.
   skills:{},
@@ -598,6 +647,12 @@ const freshState = () => ({
   wishes:[],  // Wünsche der Eltern, kommen mit der Antwort auf /sync
   wishesDone:[], // erfüllte "jetzt"-Wünsche: {ziel,id,t} des erfüllten Wunsches
   plan:[],    // was der Tutor entschieden hat — Elternwunsch geht ihm vor
+  // Gemeinsamer Lernstand (siehe Abschnitt "Abgleich"). versatz: was vom
+  // Rechner übernommen und nicht selbst erarbeitet wurde — XP und Statistik
+  // minus versatz ist der Eigenanteil dieses Geräts. basis: die zuletzt
+  // übernommenen Einstellungen, daran erkennt das Gerät eigene Änderungen.
+  sync:{versatz:{xp:0, packs:0, answers:0, correct:0, knobel:0, check:0},
+        heuteTag:0, heuteVersatz:0, basis:"", rev:0, zuletzt:0, geraete:0},
   server: BUILD.server || ""
 });
 
@@ -681,11 +736,16 @@ function saeubereDenkcheck(raw){
 /* Gespeicherter Stand wird feldweise übernommen und geprüft. Ein beschädigter
    Eintrag darf höchstens Fortschritt kosten, niemals die App lahmlegen. */
 function load(){
+  let raw;
+  try{ raw = JSON.parse(localStorage.getItem(KEY)); }catch(e){ return freshState(); }
+  return ausRoh(raw);
+}
+/* Dieselbe Prüfung gilt für den Stand, der vom Rechner kommt (Abgleich). */
+function ausRoh(raw){
   const s = freshState();
   const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
   const num = (v, def) => (typeof v === "number" && isFinite(v)) ? v : def;
   try{
-    const raw = JSON.parse(localStorage.getItem(KEY));
     if(!isObj(raw) || raw.v !== 1) return s;
 
     if(isObj(raw.skills)) for(const [id, x] of Object.entries(raw.skills)){
@@ -693,6 +753,9 @@ function load(){
       s.skills[id] = {l:Math.max(0, Math.min(MAX_L, num(x.l,0)|0)),
                       d:num(x.d,0), c:num(x.c,0)|0, w:num(x.w,0)|0,
                       h:Array.isArray(x.h) ? x.h.filter(v => v === 0 || v === 1).slice(-H_MAX) : []};
+      // t nur, wenn es einen gibt: ältere Einträge bleiben unverändert (der Abgleich
+      // rechnet ihn dann aus d zurück, siehe syncZeitVon()).
+      if(num(x.t,0) > 0) s.skills[id].t = num(x.t,0);
     }
     if(isObj(raw.units)) for(const [id, x] of Object.entries(raw.units)){
       if(!UNITS[id] || !isObj(x)) continue;
@@ -783,10 +846,21 @@ function load(){
       }
     }
     if(isObj(raw.denkcheck)) s.denkcheck = saeubereDenkcheck(raw.denkcheck);
+    if(isObj(raw.sync)){
+      const y = raw.sync, v = isObj(y.versatz) ? y.versatz : {};
+      for(const k of Object.keys(s.sync.versatz)) s.sync.versatz[k] = num(v[k], 0);
+      s.sync.heuteTag = num(y.heuteTag, 0)|0;
+      s.sync.heuteVersatz = num(y.heuteVersatz, 0)|0;
+      s.sync.basis = typeof y.basis === "string" ? y.basis.slice(0, 4000) : "";
+      s.sync.rev = Math.max(0, num(y.rev, 0)|0);
+      s.sync.zuletzt = Math.max(0, num(y.zuletzt, 0));
+      s.sync.geraete = Math.max(0, num(y.geraete, 0)|0);
+    }
   }catch(e){ return freshState(); }
   return s;
 }
-const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} };
+let gespeichert = 0;             // zählt jede Änderung; der Abgleich erkennt daran, ob unterwegs geübt wurde
+const save = () => { gespeichert++; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} };
 
 /* D6.2: Paket-Fassung (rev). build/build.py hasht den Aufgabeninhalt jedes
    Pakets (8 Hex-Zeichen, siehe rev_von()) und bettet ihn als u.rev ein. Weicht
@@ -926,6 +1000,10 @@ function toast(m){
    Leseaufgabe. Läuft nativ über Android, im Browser über die Web-Schnittstelle. */
 const CAP = window.Capacitor;
 const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+/* Tablet (oder großer Bildschirm): an der kurzen Bildschirmseite erkannt, damit
+   das Drehen ins Hochformat nicht ins Handy-Layout zurückfällt. */
+const TABLET = Math.min(screen.width || innerWidth, screen.height || innerHeight) >= 600;
+document.body.classList.toggle("tablet", TABLET);
 const NTTS = NATIVE && CAP.Plugins && CAP.Plugins.TextToSpeech || null;
 const WEB_TTS = window.speechSynthesis;
 const CAN_SPEAK = !!(NTTS || WEB_TTS);
@@ -1364,6 +1442,8 @@ async function syncNow(leise){
   SYNC.laeuft = false;
   SYNC.offen = S.log.ev.length;
   if(!leise) render();
+  // Rechner erreichbar: jetzt auch den gemeinsamen Lernstand abgleichen.
+  if(ok) syncStand(true).catch(() => {});
   return ok;
 }
 
@@ -1379,6 +1459,201 @@ function syncTakt(){
   syncNow(true).catch(() => {});
 }
 setInterval(syncTakt, SYNC_TAKT);
+
+/* ================================================================== Abgleich
+   Erik lernt auf mehreren Geräten (Handy, Tablet). Jedes schickt seinen Stand
+   an den Rechner zu Hause (POST /stand, signiert wie /sync), der führt
+   zusammen und schickt den gemeinsamen Stand zurück (tutor/abgleich.py — dort
+   stehen die Regeln). Gelernt wird weiter offline; abgeglichen wird nach jeder
+   erfolgreichen Übertragung und beim Zurückkehren in die App, sobald der
+   Rechner erreichbar ist. Nie mitten in einer Runde.
+
+   Gruppe ist der Spielername: Wer denselben Namen trägt, teilt sich den Stand.
+   Lokal bleiben avatar (der Fuchs-Name, Z1), log, wishes, plan, typLog,
+   spassZaehler, server, dev und denkcheck.wunsch — sie gehen nie in /stand.
+
+   XP und Statistik: Jedes Gerät meldet nur seinen Eigenanteil (Wert minus
+   sync.versatz). Der Rechner addiert die Eigenanteile aller Geräte. Dadurch
+   zählt nichts doppelt, auch wenn eine Antwort verloren geht. */
+const SYNC_STATS = ["packs", "answers", "correct", "knobel", "check"];
+const STAND_ABSTAND = 20000;
+const STAND = {laeuft:false, versucht:0, stand:"", nameFehlt:false, geaendert:false};
+
+const sortiert = v => Array.isArray(v) ? v.map(sortiert)
+  : (v && typeof v === "object") ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortiert(v[k]), o), {}) : v;
+const syncEinst = st => ({settings:st.settings, goal:st.profile.goal,
+                          klasse:st.profile.klasse, einstieg:st.profile.einstieg});
+const syncEinstText = st => JSON.stringify(sortiert(syncEinst(st)));
+
+/* Vor dieser Fassung trug eine Fertigkeit keinen Zeitstempel. Er lässt sich aber
+   aus "fällig ab" minus Leitner-Abstand zurückrechnen. */
+function syncZeitVon(s){
+  if(s.t) return s.t;
+  if(!s.d) return 0;
+  return Math.max(0, s.d - INTERVALS[Math.min(5, s.l)]*DAY);
+}
+
+function syncBericht(){
+  const p = S.profile, v = S.sync.versatz, skills = {};
+  let aktiv = 0;
+  for(const [id, x] of Object.entries(S.skills)){
+    const t = syncZeitVon(x);
+    skills[id] = {l:x.l, d:x.d, c:x.c, w:x.w, h:x.h, t};
+    aktiv = Math.max(aktiv, t);
+  }
+  const eigen = {xp:p.xp - v.xp};
+  SYNC_STATS.forEach(k => eigen[k] = S.stats[k] - v[k]);
+  const heuteVersatz = S.sync.heuteTag === p.todayDay ? S.sync.heuteVersatz : 0;
+  return {
+    v:1, dev:S.dev, name:(p.name || "").slice(0, 18), fassung:MEINE,
+    erst:!S.sync.basis, einstGeaendert:!!S.sync.basis && S.sync.basis !== syncEinstText(S),
+    eigen,
+    heute:{tag:p.todayDay, n:p.todayCount - heuteVersatz},
+    stand:{skills, units:S.units, badges:p.badges, lastUnitId:p.lastUnitId, aktiv,
+           lastDay:p.lastDay, streak:p.streak, bestStreak:p.bestStreak, bestCombo:S.stats.bestCombo,
+           checkBoden:p.checkBoden,
+           denkcheck:{laeufe:S.denkcheck.laeufe, benutzt:S.denkcheck.benutzt},
+           wishesDone:S.wishesDone, einst:syncEinst(S)}
+  };
+}
+
+const syncSignatur = st => JSON.stringify([st.skills, st.units, st.profile, st.stats, st.settings,
+                                           st.wishesDone, st.denkcheck.laeufe, st.denkcheck.benutzt]);
+
+/* Den gemeinsamen Stand übernehmen. Durch ausRoh() läuft er dieselbe Prüfung
+   wie ein gespeicherter Stand: Ein kaputter Wert kostet höchstens Fortschritt,
+   nie die App. Hat Erik geübt, während die Antwort unterwegs war, wird nichts
+   übernommen — der nächste Abgleich holt es nach, verloren geht nichts.
+   Gibt true zurück, wenn die Antwort erledigt ist (übernommen oder verworfen),
+   false, wenn es noch einmal versucht werden soll. */
+function syncUebernehmen(z, gesendetBei){
+  if(gespeichert !== gesendetBei || view.name === "session") return false;
+  // Nur eine vollständige Antwort übernehmen — eine leere oder fremde würde sonst alles leeren.
+  const obj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+  const zahl = v => typeof v === "number" && isFinite(v) && v >= 0;
+  if(!obj(z) || !obj(z.skills) || !obj(z.units) || !obj(z.profile) || !zahl(z.profile.xp)
+     || !obj(z.stats)) return true;
+  // Plausibel nur, wenn alles, was dieses Gerät kennt, auch drinsteht — eine leere
+  // oder fremde Antwort darf den eigenen Stand nie ersetzen (Gegenprüfung 29.11.).
+  if(Object.keys(S.skills).some(k => !(k in z.skills)) || Object.keys(S.units).some(k => !(k in z.units))
+     || z.profile.xp < S.profile.xp - S.sync.versatz.xp) return true;
+  const raw = JSON.parse(JSON.stringify(S));
+  // sofort/pausiertBis (Pausen nach Sofort-Abbrüchen) bleiben je Gerät: Ein Maximum
+  // über Geräte hielte einen längst zurückgesetzten Zähler für immer hoch.
+  const units = {};
+  for(const [id, u] of Object.entries(z.units)){
+    const hier = S.units[id];
+    units[id] = Object.assign({}, u, {sofort:hier ? hier.sofort : 0, pausiertBis:hier ? hier.pausiertBis : 0});
+  }
+  Object.assign(raw, {skills:z.skills, units});
+  if(obj(z.einst)){
+    raw.settings = Object.assign({}, raw.settings, obj(z.einst.settings) ? z.einst.settings : {});
+    if(zahl(z.einst.goal)) raw.profile.goal = z.einst.goal;
+    if(zahl(z.einst.klasse)) raw.profile.klasse = z.einst.klasse;
+    if(zahl(z.einst.einstieg)) raw.profile.einstieg = z.einst.einstieg;
+  }
+  if(obj(z.denkcheck) && Array.isArray(z.denkcheck.laeufe) && Array.isArray(z.denkcheck.benutzt))
+    raw.denkcheck = {laeufe:z.denkcheck.laeufe, benutzt:z.denkcheck.benutzt, wunsch:S.denkcheck.wunsch};
+  if(Array.isArray(z.wishesDone)) raw.wishesDone = z.wishesDone;
+  const zp = z.profile;
+  raw.profile.xp = zp.xp;
+  if(Array.isArray(zp.badges)) raw.profile.badges = zp.badges;
+  if(typeof zp.lastUnitId === "string") raw.profile.lastUnitId = zp.lastUnitId;
+  for(const k of ["lastDay", "streak", "bestStreak"]) if(zahl(zp[k])) raw.profile[k] = zp[k];
+  if(obj(zp.checkBoden)) raw.profile.checkBoden = zp.checkBoden;
+  const heuteGleich = zp.todayDay === S.profile.todayDay && zahl(zp.todayCount);
+  if(heuteGleich) raw.profile.todayCount = zp.todayCount;
+  raw.stats = Object.assign({}, raw.stats);
+  for(const k of SYNC_STATS.concat("bestCombo")) if(zahl(z.stats[k])) raw.stats[k] = z.stats[k];
+
+  const neu = ausRoh(raw);
+  if(neu.dev !== S.dev) return true;          // ausRoh fiel auf freshState() zurück: nichts übernehmen
+  // Was jetzt mehr dasteht als vorher, kam vom Rechner — nicht selbst erarbeitet.
+  const v = neu.sync.versatz, alt = S.sync.versatz;
+  v.xp = alt.xp + (neu.profile.xp - S.profile.xp);
+  SYNC_STATS.forEach(k => v[k] = alt[k] + (neu.stats[k] - S.stats[k]));
+  if(heuteGleich){
+    const vorher = S.sync.heuteTag === S.profile.todayDay ? S.sync.heuteVersatz : 0;
+    neu.sync.heuteVersatz = vorher + (neu.profile.todayCount - S.profile.todayCount);
+    neu.sync.heuteTag = S.profile.todayDay;
+  }
+  neu.sync.basis = syncEinstText(neu);
+  neu.sync.rev = Math.max(0, Number(z.rev) | 0);
+  neu.sync.zuletzt = Date.now();
+  neu.sync.geraete = Math.max(0, Number(z.geraete) | 0);
+
+  const plus = neu.profile.xp - S.profile.xp;
+  const neuHier = !S.sync.basis;
+  STAND.geaendert = syncSignatur(neu) !== syncSignatur(S);
+  S = neu;
+  save();
+  if(plus > 0) setTimeout(() => toast(neuHier
+    ? "🔄 Dein Lernstand ist da: " + S.profile.xp + " XP"
+    : "🔄 Fortschritt vom anderen Gerät übernommen (+" + plus + " XP)"), 400);
+  return true;
+}
+
+/* Nach dem Abgleich neu zeichnen — aber nie mitten in einer Runde und nie, solange
+   gerade etwas eingetippt wird (ein neu gezeichnetes Feld verlöre den Fokus). */
+function syncAnzeige(){
+  if(view.name === "session") return;
+  const a = document.activeElement;
+  if(a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+  if(view.name === "settings" || STAND.geaendert){ render(); STAND.geaendert = false; }
+}
+
+async function syncStand(sofort){
+  if(STAND.laeuft || !serverUrl("/stand") || view.name === "session") return;
+  if(!sofort && Date.now() - STAND.versucht < STAND_ABSTAND) return;
+  STAND.laeuft = true; STAND.versucht = Date.now();
+  syncAnzeige();
+  const gesendetBei = gespeichert;
+  let stop = 0;
+  try{
+    const ctl = new AbortController();
+    stop = setTimeout(() => ctl.abort(), 10000);
+    const r = await privateRequest("/stand", syncBericht(), {signal:ctl.signal});
+    if(r.status === 409){
+      let m = "";
+      try{ m = String((await r.json()).error || ""); }catch(e){}
+      STAND.nameFehlt = /Spielername/i.test(m);
+      STAND.stand = STAND.nameFehlt ? ""
+        : /nicht mitgez/i.test(m) ? "Dieses Gerät ist auf der Elternseite vom Abgleich ausgenommen."
+        : "Der Rechner hat den Abgleich abgelehnt.";
+    }else{
+      if(!r.ok) throw new Error("Antwort " + r.status);
+      const z = await r.json();
+      STAND.nameFehlt = false;
+      if(syncUebernehmen(z, gesendetBei)) STAND.stand = "";
+      else{ STAND.stand = "Gleich noch einmal — du hast gerade geübt."; setTimeout(() => syncStand(true), 5000); }
+    }
+  }catch(e){
+    STAND.stand = /abort/i.test(String(e)) ? "Der Rechner antwortet nicht."
+      : /^Error: Gerät zuerst/.test(String(e)) ? "Verbinde das Gerät zuerst über die Elternseite."
+      : "Kein Kontakt zum Rechner.";
+  }finally{
+    clearTimeout(stop); STAND.laeuft = false;
+  }
+  syncAnzeige();
+}
+
+function syncKarteHtml(){
+  const y = S.sync, d = y.zuletzt ? new Date(y.zuletzt) : null;
+  const wann = d ? (d.toDateString() === new Date().toDateString() ? "heute" : d.toLocaleDateString("de-DE"))
+                   + " um " + d.toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) : "";
+  return `<div class="card" style="margin-bottom:12px">
+      <h3>Gemeinsamer Lernstand</h3>
+      <div class="muted" style="font-size:14.5px;margin:5px 0 10px">${d
+        ? `✅ Zuletzt abgeglichen ${wann}${y.geraete > 1 ? ` · ${y.geraete} Geräte` : ""}. Handy und Tablet
+           zeigen denselben Stand, sobald beide zu Hause im WLAN waren.`
+        : "Noch nicht abgeglichen. Das passiert von selbst, sobald der Rechner zu Hause erreichbar ist."}</div>
+      ${STAND.nameFehlt && !S.profile.name ? `<div class="fb near" style="margin:0 0 10px">
+        Trag deinen Namen ein, dann teilen sich deine Geräte den Fortschritt.</div>` : ""}
+      <button class="btn wide" onclick="syncStand(true)" ${STAND.laeuft ? "disabled" : ""}>
+        ${STAND.laeuft ? "…" : "🔄 Jetzt abgleichen"}</button>
+      ${STAND.stand ? `<div class="muted" style="margin-top:8px;font-size:14.5px">${esc(STAND.stand)}</div>` : ""}
+    </div>`;
+}
 
 /* =============================================================== Erklärhilfe
    Klemmt es beim zweiten Anlauf immer noch, hilft der feste Tipp meist nicht
@@ -1469,6 +1744,15 @@ function render(){
   document.body.classList.toggle("insession", view.name === "session");
   el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
   if(view.name === "session") mountSession();
+  // Tablet: beim Üben schimmert das Bild der Welt dezent im Hintergrund.
+  if(TABLET){
+    let k = "";
+    if(view.name === "session" && SESS && SESS.unitId){
+      const u = UNITS[SESS.unitId], sk = u && skillOf(u.skill);
+      k = sk ? sk.area : "";
+    }
+    document.body.style.setProperty("--tbild", k && img(k) ? `url("${img(k)}")` : "none");
+  }
   renderGef();   // D5: der Begleiter lebt außerhalb von #app, siehe unten
 }
 </script>
@@ -2022,6 +2306,91 @@ function fokusStand(){
   return `<div class="tip" style="text-align:center;margin-bottom:9px">${text}</div>`;
 }
 
+/* ---------------------------------------------------- Tablet: Motivationsspalte */
+const SAETZE = [
+  "Jeder Profi hat mal angefangen.",
+  "Fehler sind Trainingspunkte.",
+  "Dein Kopf wird mit jeder Aufgabe stärker.",
+  "Kleine Schritte, große Wirkung.",
+  "Wer dranbleibt, gewinnt.",
+  "Schwer heißt: Du lernst gerade etwas Neues.",
+  "Eine Runde geht immer.",
+  "Du musst nicht perfekt sein. Du musst nur anfangen.",
+  "Profis üben, wenn andere aufhören.",
+  "Heute ein bisschen besser als gestern.",
+  "Knobeln ist Training für den Kopf.",
+  "Jede gelöste Aufgabe zählt.",
+  "Stark wird man Tag für Tag, nicht über Nacht.",
+  "Zahlen sind dein Spielfeld.",
+  "Nicht aufgeben. Noch eine Aufgabe.",
+  "Du schaffst mehr, als du denkst.",
+];
+const MOTIV_BILDER = ["mot1", "mot2", "mot3", "mot4", "mot5"];
+const motivBild = (versatz) => img(MOTIV_BILDER[(today() + (versatz || 0)) % MOTIV_BILDER.length]) || img("hero");
+
+/* Das Abzeichen, dem Erik am nächsten ist — mit Fortschritt in Zahlen. */
+function naechstesAbzeichen(){
+  const st = S.stats, p = S.profile, m = masteredCount(S), sterne = totalStars(S);
+  const welten = AREAS.map(a => {
+    const us = unitsOfArea(a.id);
+    return {g:us.length, n:us.filter(u => ((S.units[u.id]||{}).stars||0) > 0).length,
+            gespielt:us.some(u => S.units[u.id])};
+  }).filter(w => w.g);
+  const beste = welten.reduce((b, w) => (!b || w.n / w.g > b.n / b.g) ? w : b, null);
+  const wege = {first:[st.packs,1], five:[st.packs,5], p25:[st.packs,25],
+    streak3:[p.bestStreak,3], streak7:[p.bestStreak,7], streak30:[p.bestStreak,30],
+    a100:[st.correct,100], a500:[st.correct,500], combo10:[st.bestCombo,10], knobel:[st.knobel,25],
+    stars30:[sterne,30], perfect5:[Object.values(S.units).filter(u => u.stars === 3).length,5],
+    area1:beste ? [beste.n, beste.g] : [0,1], alle:[welten.filter(w => w.gespielt).length, welten.length],
+    m25:[m,25], stufe5:[topStage(S),5]};
+  let best = null;
+  for(const b of BADGES){
+    const w = wege[b.id];
+    if(!w || p.badges.includes(b.id)) continue;
+    const anteil = Math.min(1, w[0] / w[1]);
+    if(!best || anteil > best.anteil) best = {b, ist:Math.min(w[0], w[1]), soll:w[1], anteil};
+  }
+  return best;
+}
+
+function tabletSeite(nu){
+  const p = S.profile, satz = SAETZE[today() % SAETZE.length];
+  const lv = levelOf(p.xp), rest = lv >= 10 ? 0 : XP_PER_LEVEL - p.xp % XP_PER_LEVEL;
+  const ab = naechstesAbzeichen();
+  const a = nu && skillOf(nu.skill) ? areaOf(skillOf(nu.skill).area) : null;
+  const us = a ? unitsOfArea(a.id) : [];
+  const fertig = us.filter(u => ((S.units[u.id]||{}).stars||0) > 0).length;
+  return `
+    <div class="motiv">
+      <img src="${motivBild()}" alt="">
+      <div class="on"><div class="eyebrow" style="color:rgba(255,255,255,.75)">Satz des Tages</div>
+        <div class="zitat">${esc(satz)}</div></div>
+    </div>
+    <div class="card">
+      <div class="ziel"><div class="e">🚀</div><div class="grow">
+        <div class="eyebrow">${lv >= 10 ? "Höchstes Level" : "Nächstes Level"}</div>
+        <div style="font-weight:800;margin-top:2px">${lv >= 10 ? "Legende — ganz oben"
+          : "Level " + (lv + 1) + " · " + esc(TITLES[lv])}</div>
+        ${lv >= 10 ? "" : `<div class="bar" style="max-width:none"><i style="width:${(XP_PER_LEVEL - rest) / XP_PER_LEVEL * 100}%"></i></div>
+        <div class="muted" style="font-size:15px;margin-top:5px">Noch ${rest} XP — etwa ${Math.max(1, Math.ceil(rest / 70))} Runden</div>`}
+      </div></div>
+      ${ab ? `<div class="sep"></div>
+      <div class="ziel"><div class="e">${ab.b.e}</div><div class="grow">
+        <div class="eyebrow">Nächstes Abzeichen</div>
+        <div style="font-weight:800;margin-top:2px">${esc(ab.b.t)}</div>
+        <div class="bar" style="max-width:none"><i style="width:${ab.anteil * 100}%"></i></div>
+        <div class="muted" style="font-size:15px;margin-top:5px">${esc(ab.b.d)} · ${ab.ist}/${ab.soll}</div>
+      </div></div>` : ""}
+    </div>
+    ${a ? `<button class="card kapitel" style="text-align:left;width:100%" onclick="go('map')">
+      <img src="${img(a.id)}" alt="">
+      <div class="in"><div class="eyebrow">Deine Welt</div>
+        <div style="font-weight:800;font-size:20px;margin-top:2px">${a.emoji} ${esc(a.title)}</div>
+        <div class="bar" style="max-width:none"><i style="width:${us.length ? fertig / us.length * 100 : 0}%"></i></div>
+        <div class="muted" style="font-size:15px;margin-top:5px">${fertig} von ${us.length} Paketen geschafft</div></div>
+    </button>` : ""}`;
+}
+
 VIEWS.home = function(){
   const p = S.profile, lvl = levelOf(p.xp);
   const inLvl = p.xp % XP_PER_LEVEL, pctLvl = inLvl / XP_PER_LEVEL * 100;
@@ -2047,6 +2416,7 @@ VIEWS.home = function(){
       </div>
     </div>
 
+    ${TABLET ? '<div class="tcols"><div>' : ""}
     ${updBereit() ? `<button class="btn wide" style="margin-bottom:10px;
       background:rgba(37,208,192,.18);border-color:var(--teal);color:var(--teal)"
       onclick="go('settings')">✨ Fassung ${esc(UPD.info.versionName)} ist da —
@@ -2096,7 +2466,8 @@ VIEWS.home = function(){
         <b>${masteredCount(S)}</b><span class="muted">gemeistert</span></button>
       <button class="stat" onclick="go('settings')">
         <b>⚙️</b><span class="muted">Einstellungen</span></button>
-    </div>`;
+    </div>
+    ${TABLET ? '</div><aside class="tside">' + tabletSeite(nu) + '</aside></div>' : ""}`;
 };
 
 /* ================================================================ Landkarte
@@ -2407,6 +2778,8 @@ VIEWS.settings = () =>
       ${SYNC.stand ? `<div class="muted" style="margin-top:10px;font-size:14.5px">${esc(SYNC.stand)}</div>` : ""}
     </div>
 
+    ${syncKarteHtml()}
+
     <div class="card">
       <h3>Von vorn anfangen</h3>
       <div class="muted" style="margin:6px 0 10px">Löscht den kompletten Fortschritt.</div>
@@ -2556,6 +2929,7 @@ function grade(ok){
     if(ok){ x.c++; if(!t.redo) x.l = Math.min(MAX_L, x.l + 1); }
     else  { x.w++; x.l = Math.max(0, x.l - 1); }
     x.d = Date.now() + INTERVALS[Math.min(MAX_L, x.l)]*DAY;
+    x.t = Date.now();                          // für den Abgleich: welche Übung ist jünger?
     // Kurzzeitgedächtnis: Nur daran lässt sich ablesen, ob etwas gerade eben
     // sitzt oder gerade eben kippt.
     x.h.push(ok ? 1 : 0);
@@ -3728,11 +4102,12 @@ VIEWS.result = function(){
   const s = "★".repeat(r.stars) + `<span class="off">${"★".repeat(3-r.stars)}</span>`;
   const wort = r.stars === 3 ? "Perfekt gemacht!" : r.stars === 2 ? "Gut gemacht!" : "Geschafft!";
   const nu = nextUnit();
-  return `<div class="hero" style="height:200px">
-      <img src="${img(r.stars >= 3 ? "win" : "levelup")}" alt="">
+  return `<div class="hero" style="height:${TABLET ? 340 : 200}px">
+      <img src="${r.stars >= 3 ? img("win") : TABLET ? motivBild(Math.floor(Date.now() / 60000)) : img("levelup")}" alt=""${
+        TABLET ? ' style="object-position:center 28%"' : ""}>
       <div class="on" style="justify-content:flex-end">
         <div><div class="eyebrow" style="color:rgba(255,255,255,.85)">Fertig</div>
-        <h1 style="font-size:24px">${esc(r.title)}</h1></div>
+        <h1 style="font-size:${TABLET ? 34 : 24}px">${esc(r.title)}</h1></div>
       </div>
     </div>
     <div class="card center" style="margin-bottom:12px">
@@ -4750,6 +5125,7 @@ function setupNative(){
         // Neues gibt, und Liegengebliebenes übertragen.
         checkUpdateLeise();
         syncTakt();
+        syncStand(false).catch(() => {});
       }
     });
   }catch(e){}
@@ -4767,6 +5143,8 @@ readVersion().then(() => {
 // Liegengebliebene Ereignisse loswerden und Elternwünsche holen, sobald der
 // Rechner zu Hause erreichbar ist. Scheitert es, passiert schlicht nichts.
 syncLeise();
+// Im Browser (kein Capacitor) meldet nur die Sichtbarkeit, dass die Seite wieder da ist.
+document.addEventListener("visibilitychange", () => { if(!document.hidden) syncStand(false).catch(() => {}); });
 </script>
 </body>
 </html>

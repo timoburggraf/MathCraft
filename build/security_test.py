@@ -82,7 +82,7 @@ class AccessTests(unittest.TestCase):
     def test_anonymous_parent_and_paid_routes_fail_closed(self):
         for path in ["/eltern", "/zaehlstand"]:
             self.assertEqual(self.get(path).status_code, 401)
-        for path in ["/tutor", "/tutor-jetzt", "/wunsch", "/geraet", "/elternbogen", "/sync", "/erklaer"]:
+        for path in ["/tutor", "/tutor-jetzt", "/wunsch", "/geraet", "/elternbogen", "/sync", "/erklaer", "/stand"]:
             self.assertEqual(self.post(path, json={}).status_code, 401)
 
     def test_all_private_http_including_login_refused(self):
@@ -212,6 +212,33 @@ class AccessTests(unittest.TestCase):
              patch.object(lehrer, "lies_plan", return_value={"denkcheck": {"anfordern": True, "t": 5, "bereiche": 5}}):
             r = self.post("/sync", data=raw, headers=headers)
             self.assertEqual(r.status_code, 200); self.assertIsNone(r.get_json()["denkcheck"])
+
+    def test_stand_unsigned_refused_foreign_dev_403_and_own_stand_only(self):
+        # Gemeinsamer Lernstand (1.27): wie /sync nur mit Gerätesignatur und nur der eigene Stand.
+        meldung = {"v": 1, "dev": self.dev, "name": "Synthetisch", "erst": True, "stand": {}}
+        self.assertEqual(self.post("/stand", json=meldung).status_code, 401)
+        self.assertEqual(self.client.post("/stand", json=meldung, base_url="http://localhost").status_code, 426)
+        key = self.pair()
+        raw, headers = self.signed(key, "/stand", dict(meldung, dev="abcdef0123456789"))
+        self.assertEqual(self.post("/stand", data=raw, headers=headers).status_code, 403)
+        self.assertFalse((self.access.home / "stand").exists())
+        raw, headers = self.signed(key, "/sync", meldung, nonce="b"*32)       # Signatur gilt nur für ihren Pfad
+        self.assertEqual(self.post("/stand", data=raw, headers=headers).status_code, 401)
+        raw, headers = self.signed(key, "/stand", dict(meldung, name=""), nonce="c"*32)
+        r = self.post("/stand", data=raw, headers=headers)
+        self.assertEqual((r.status_code, r.get_json()), (409, {"error": "Spielername fehlt"}))
+        raw, headers = self.signed(key, "/stand", [1], nonce="d"*32)
+        self.assertEqual(self.post("/stand", data=raw, headers=headers).status_code, 400)
+        raw, headers = self.signed(key, "/stand", dict(meldung, avatar={"name": "Geheim"}), nonce="e"*32)
+        r = self.post("/stand", data=raw, headers=headers)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["ok"])
+        self.assertNotIn("avatar", r.get_json())
+        self.assertNotIn("Geheim", r.text)
+        with patch.object(speicher, "ignorierte", return_value={self.dev}):
+            raw, headers = self.signed(key, "/stand", meldung, nonce="f"*32)
+            r = self.post("/stand", data=raw, headers=headers)
+            self.assertEqual((r.status_code, r.get_json()), (409, {"error": "nicht mitgezählt"}))
 
     def test_signature_body_path_and_timestamp_binding(self):
         key = self.pair();raw, headers = self.signed(key, "/sync", {"dev": self.dev, "ev": []})

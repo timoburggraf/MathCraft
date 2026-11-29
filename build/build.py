@@ -38,8 +38,9 @@ AVATAR_DIR = ROOT / "img" / "avatar_fuchs"
 AVATAR_MANIFEST = AVATAR_DIR / "manifest.json"
 
 # Breite Motive oben, quadratischere für die Weltenkarten
-WIDE = {"hero", "win", "levelup"}
-NEEDED = ["hero", "win", "levelup"] + C.AREA_IDS
+MOTIV = ["mot1", "mot2", "mot3", "mot4", "mot5"]   # Tablet: Bild des Tages (16:9)
+WIDE = {"hero", "win", "levelup"} | set(MOTIV)
+NEEDED = ["hero", "win", "levelup"] + MOTIV + C.AREA_IDS
 
 # Farbpaare für die Platzhalter, damit sich die Welten trotzdem unterscheiden
 PLACEHOLDER = {
@@ -73,8 +74,9 @@ def encode_images():
     out, total, fehlen = {}, 0, []
     for name in NEEDED:
         f = RAW / f"{name}.png"
-        target_w, q = (1000, 72) if name in WIDE else (700, 70)
-        target_h = round(target_w * (558 / 1000 if name in WIDE else 523 / 700))
+        # Tablet: die breiten Motive füllen bis zu 1200 px, darum 1400 px Breite.
+        target_w, q = (1400, 72) if name in WIDE else (700, 70)
+        target_h = round(target_w * ((9 / 16 if name in MOTIV else 558 / 1000) if name in WIDE else 523 / 700))
         if f.exists():
             im = Image.open(f).convert("RGB")
             if im.width > target_w:
