@@ -73,7 +73,7 @@ Kindes zusammen; Antwort ohne `stand`/`herkunft` = nicht erreichbar. `konto.json
 | 1 | Dienst: `kinder.py`, `bildschirmzeit.py`, `/konto`, Elternseite je Kind | abgenommen | konto 87/87, eltern 111/111, abgleich 132/132, security OK, sync 49/49, kinder 68/68 |
 | 2 | App: Lernzeit, Schließen, Einlösen auf Handy und Tablet | abgenommen | tablet 120/120, konto 87/87, logic 292, qa 43, smoke 121 Pakete, Fotos gesichtet |
 | 3 | Gegenprüfung | abgenommen | Drei Runden, zuletzt ohne Blocker; fünf Blocker behoben (doppeltes Einlösen, Gerät in zwei Beständen, Pause als Abbruch); Prüfungen schlagen ohne die Korrekturen an |
-| 4 | Release, Ausrollen (sudo Timo), Tablet, Handy | offen | |
+| 4 | Release, Ausrollen (sudo Timo), Tablet, Handy | teilweise | 28.12.2026, 12:18: Dienst meldet 1.30 (`v3-20261228c`, Rückweg `v3-20261228b`), APKs byteidentisch, bisheriger Tutorplan und Wünsche übernommen; 1.30 auf dem Tablet installiert, Lernstand dort noch nicht angesehen (gesperrt); offen: Handy |
 | 5 | Einlösen am echten Konto-Dienst nachweisen | offen | |
 
 ## Erkenntnisse
