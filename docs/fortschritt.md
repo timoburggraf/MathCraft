@@ -52,7 +52,14 @@ Datei; je Kind auf einem Gerät eine eigene Kennung, weil Auswertung und Kopplun
 Neuladen der Seite; im Zweifel getrennt statt vermischt.
 1.28 lief am 28.12. auf dem Tablet, Lernstand vollständig (Foto: Level 10, 39 Sterne, 7 gemeistert).
 
+Stand 1.29: gebaut und getestet (kinder 68, abgleich 133, geraete 24, security, smoke 121 Pakete, tablet 103). Gegenprüfung in
+zwei Runden: vier Blocker behoben (alter Name nach Umbenennen, veraltete Ablage, zweites Fenster speichert bzw. wechselt).
+Offen: Ausrollen (sudo, Timo), dann 1.29 auf das Tablet, Elternseite gegen Tablet vergleichen. Reihenfolge: erst Dienst, dann App.
+Offen (Entscheidung Timo): Tutorplan und Elternwünsche gelten noch für alle Kinder gemeinsam.
+Zeitkonto: Eine andere Sitzung plant 1:1 mit Sparen und Einlösen; `KONTO`/`konto()` hier nicht umbauen.
+
 ## Erkenntnisse
+- `qa_test` und `gef_animation_test` messen dicht an Animationszeiten und kippen unter Volllast: nicht neben `smoke_test` starten.
 - Feste Testports (8796–8799) stießen mit anderen Diensten auf dem Rechner zusammen → `testhilfe.freier_port()`.
 - `smoke_test` lief in 280 s nicht durch → auf sechs Prozesse verteilt, weiter alle 121 Pakete, rund 73 s.
 - Hängt der Rechner am Kabel, erkennt `build.py` die Kabel-Adresse; der Dienst lauscht auf der WLAN-Adresse.
