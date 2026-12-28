@@ -41,7 +41,7 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl,
 | 3 | App-Kern: Mission, Saison, Zeitkonto, Lernzeit | Hauptmodell | `logic_test`, `qa_test`, `klassen_test` | abgenommen | logic 292, qa 43, klassen 42, smoke 121 Pakete, geraete 22 |
 | 4 | Tablet-Oberfläche `src/tablet.js`, `src/tablet.css` + `build/tablet_test.py` | Hauptmodell | `tablet_test` | abgenommen | 86/86: 856 Pakete-Aufgaben und Denk-Check, 1280×752 und 1180×700, Fotos gesichtet |
 | 5 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | abgenommen | 2 Blocker (Wertung vor dem Sehen, Handballen vor dem Stift) und 8 Hinweise behoben; neue Prüfungen gegen alten Stand rot, neu 103/103 |
-| 6 | Release 1.28, Ausrollen, Nachweis am Tablet | Hauptmodell + Timo | Foto, Elternseite | offen | |
+| 6 | Release 1.28, Ausrollen, Nachweis am Tablet | Hauptmodell + Timo | Foto, Elternseite | teilweise | 1.29 seit 28.12.2026, 10:28 im Dienst und auf dem Tablet (Foto: Stand vollständig, Stift bereit, Abgleich 10:29 mit 2 Geräten); offen: Minuten Tablet gegen Elternseite, Handschrift des Kindes, Handy auf 1.29 |
 
 ## Nachtrag 1.29: Spielstände der Kinder trennen (Auftrag Timo, 28.12.2026)
 
@@ -54,9 +54,16 @@ Neuladen der Seite; im Zweifel getrennt statt vermischt.
 
 Stand 1.29: gebaut und getestet (kinder 68, abgleich 133, geraete 24, security, smoke 121 Pakete, tablet 103). Gegenprüfung in
 zwei Runden: vier Blocker behoben (alter Name nach Umbenennen, veraltete Ablage, zweites Fenster speichert bzw. wechselt).
-Offen: Ausrollen (sudo, Timo), dann 1.29 auf das Tablet, Elternseite gegen Tablet vergleichen. Reihenfolge: erst Dienst, dann App.
-Offen (Entscheidung Timo): Tutorplan und Elternwünsche gelten noch für alle Kinder gemeinsam.
-Zeitkonto: Eine andere Sitzung plant 1:1 mit Sparen und Einlösen; `KONTO`/`konto()` hier nicht umbauen.
+Ausgerollt am 28.12.2026, 10:28 (`/opt/mathcraft/releases/v3-20261228b`, Rückweg `v3-20261129`).
+
+## Nächste Fassung 1.30 (Zielbild vorgeschlagen, Bestätigung durch Timo steht aus)
+
+Von Timo am 28.12.2026 entschieden: Tutorplan und Elternwünsche je Kind trennen; 1 Minute Lernen = 1 Minute Bildschirmzeit,
+sparen und einlösen, Menge frei wählbar; Lernzeit zählt nur mit echten Antworten.
+Vorgeschlagen: Die Uhr läuft nach einer Antwort höchstens 4 Minuten weiter; schnell geratene falsche verlängern sie nicht.
+Konto, Einlösen und Tagesgrenze führt ein eigener Dienst einer anderen Sitzung (127.0.0.1:8798): MathCraft meldet Sekunden je
+Tag und zeigt den Stand; Zuordnung Kind → Schlüssel außerhalb des Repos; ohne den Dienst nur die eigenen Minuten.
+Offen: Tagesgrenze (keine oder 120 Minuten), sofortige Freigabe.
 
 ## Erkenntnisse
 - `qa_test` und `gef_animation_test` messen dicht an Animationszeiten und kippen unter Volllast: nicht neben `smoke_test` starten.
