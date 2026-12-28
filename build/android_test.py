@@ -159,8 +159,8 @@ def main():
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
     time.sleep(6)          # die WebView schreibt den Speicher erst nach einigen Sekunden auf die Platte
     s = start()
-    r = s.js("return {xp:S.profile.xp, k:konto().verdient, uhr:document.querySelector('.tuhr b').innerText}")
-    t("Neustart im Flugmodus: Stand und Zeitkonto sind da", r == {"xp": 1234, "k": 30, "uhr": "15"}, r)
+    r = s.js("return {xp:S.profile.xp, k:konto().min, uhr:document.querySelector('.tuhr b').innerText}")
+    t("Neustart im Flugmodus: Stand und Zeitkonto sind da", r == {"xp": 1234, "k": 15, "uhr": "15"}, r)
     for _ in range(20):
         stand = s.js("return STIFT.stand")
         if stand == "bereit": break

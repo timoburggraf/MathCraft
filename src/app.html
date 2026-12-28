@@ -375,6 +375,13 @@ input.srv::placeholder{color:rgba(255,255,255,.22)}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:100;max-width:88vw;
   background:linear-gradient(115deg,var(--amber),var(--coral));color:#25120a;font-weight:800;
   padding:14px 22px;border-radius:15px;box-shadow:var(--sh);animation:pop .3s}
+#kdlg{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(5,9,22,.72)}
+.kd{position:relative;width:min(460px,100%);max-height:100%;overflow:auto;background:#1a2340;color:#eef3ff;border-radius:22px;padding:24px;text-align:center;box-shadow:var(--sh)}
+.kd h2{margin:0 36px 8px;font-size:24px}.kd p{margin:0 0 14px;font-size:17px;line-height:1.4}.kd button{font:inherit;font-weight:700;color:inherit;border:0;border-radius:15px;background:rgba(255,255,255,.12);min-height:52px;min-width:52px}
+.kd button:disabled{opacity:.4}.kd .kzu{position:absolute;top:12px;right:12px;min-width:44px;min-height:44px}
+.kmenge{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:16px}.kmenge b{font-size:48px;min-width:86px;line-height:1.1}.kmenge button{font-size:24px}.kd .kalles{font-size:17px;padding:0 12px;flex:none}
+.kd .kfuer{margin:12px 0 0;font-size:15px;opacity:.75}
+.kd .klos{width:100%;padding:14px;font-size:19px;background:linear-gradient(100deg,var(--coral),var(--pink));color:#fff}.kd .ktext{margin:14px 0 0;min-height:24px;font-weight:650}
 
 /* ======================================================== Würfelfuchs (D5/D7)
    Lebt in einem eigenen Container außerhalb von #app, damit er Bildschirm-
@@ -601,6 +608,8 @@ const freshState = () => ({
   // Lernzeit für das Zeitkonto. tage: Sekunden je Kalendertag auf DIESEM Gerät;
   // andere: dasselbe von den übrigen Geräten, vom Rechner gemeldet.
   zeit:{tage:{}, andere:{}},
+  konto:null,   // letzter Stand vom Bonuszeit-Konto, siehe kontoSauber()
+  kontoOffen:null,   // abgeschickte Einlösung ohne sichere Antwort: {anfrage, minuten, davor, um}
   settings:{sound:true, speech:true, modus:"v2", begleiter:true, stimme:"system",
             fokus:null, fokusAn:false},
   // D5: der Würfelfuchs. Der Name ist ein Freitext des Kindes und bleibt
@@ -817,6 +826,10 @@ function ausRoh(raw){
     if(isObj(raw.zeit)) for(const teil of ["tage", "andere"])
       if(isObj(raw.zeit[teil])) for(const [k, x] of Object.entries(raw.zeit[teil]))
         if(TAG_RE.test(k) && num(x, 0) > 0) s.zeit[teil][k] = Math.min(86400, Math.round(x));
+    s.konto = kontoSauber(raw.konto);
+    if(isObj(raw.kontoOffen) && /^[a-z0-9]{8,40}$/.test(raw.kontoOffen.anfrage) && num(raw.kontoOffen.minuten, 0) > 0)
+      s.kontoOffen = {anfrage:raw.kontoOffen.anfrage, minuten:Math.floor(raw.kontoOffen.minuten),
+                      davor:String(raw.kontoOffen.davor || ""), um:num(raw.kontoOffen.um, 0)};
     if(isObj(raw.sync)){
       const y = raw.sync, v = isObj(y.versatz) ? y.versatz : {};
       for(const k of Object.keys(s.sync.versatz)) s.sync.versatz[k] = num(v[k], 0);
@@ -911,16 +924,20 @@ const tagKey = ms => {
 };
 
 /* ============================================================== Zeitkonto
-   Regel der Eltern (28.12.2026): 15 Minuten Lernen bringen 30 Minuten
-   Bildschirmzeit, höchstens 60 Minuten extra am Tag. Gezählt wird die echte
-   Lernzeit auf allen Geräten. Dieselben Zahlen stehen in tutor/abgleich.py. */
-const KONTO = {block:15, bonus:30, deckel:60};
-function konto(){
+   Regel der Eltern (28.12.2026): 1 Minute Lernen = 1 Minute Bildschirmzeit,
+   sparen und einlösen, so viel das Kind möchte. Das Guthaben führt der Rechner zu
+   Hause (tutor/bildschirmzeit.py), hier steht nur der letzte bekannte Stand
+   (S.konto). Ohne ihn zeigt die App die heute gelernten Minuten aller Geräte. */
+const konto = () => {
   const tag = tagKey(Date.now());
-  const min = Math.floor(((S.zeit.tage[tag] || 0) + (S.zeit.andere[tag] || 0)) / 60);
-  const verdient = Math.min(KONTO.deckel, Math.floor(min/KONTO.block)*KONTO.bonus);
-  return {min, verdient, voll:verdient >= KONTO.deckel, imBlock:min % KONTO.block,
-          fehlt:KONTO.block - min % KONTO.block, offen:KONTO.deckel - verdient};
+  return {min:Math.floor(((S.zeit.tage[tag] || 0) + (S.zeit.andere[tag] || 0)) / 60)};
+};
+function kontoSauber(k){
+  if(!k || typeof k !== "object" || !Number.isFinite(k.stand)) return null;
+  const n = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0, l = k.letzte;
+  return {stand:n(k.stand), moeglich:n(k.moeglich), schritt:n(k.schritt) || 5, zurueck:n(k.zurueck),
+    letzte:l && typeof l === "object" ? {anfrage:String(l.anfrage), minuten:n(l.minuten), zustand:String(l.zustand)} : null,
+    um:n(k.um)};
 }
 const minuten = n => n + (n === 1 ? " Minute" : " Minuten");
 
@@ -1562,31 +1579,190 @@ function syncTakt(){
 setInterval(syncTakt, SYNC_TAKT);
 
 /* ================================================================= Lernzeit
-   Gezählt wird nur, was wirklich Üben ist: Eine Runde ist offen, die App ist zu
-   sehen, und die letzte Berührung liegt höchstens LZ_LEERLAUF zurück. Wer das
-   Gerät mitten in der Runde weglegt, sammelt also keine Minuten. Gemeldet wird
-   mit dem Abgleich (syncBericht()). */
-const LZ_TAKT = 5000, LZ_LEERLAUF = 120000, LZ_TAGE = 400;
-let lzOffen = false, lzBeruehrt = Date.now(), lzUngesichert = 0;
-["pointerdown", "pointermove", "keydown", "input"].forEach(ev =>
-  document.addEventListener(ev, () => { lzBeruehrt = Date.now(); }, {capture:true, passive:true}));
-
+   Gezählt wird, solange sich das Kind mit einer Runde beschäftigt: die Zeit von
+   Eingabe zu Eingabe. Gutgeschrieben wird sie erst mit einer Antwort; wer nur auf
+   dem Bild herumtippt oder blitzschnell falsch rät, bekommt nichts. Nach
+   LZ_LEERLAUF ohne Eingabe schließt sich die Übung, und diese Zeit zählt nicht
+   (Regel der Eltern, 28.12.2026). Gemeldet wird mit dem Abgleich (syncBericht()). */
+const LZ_TAKT = 5000, LZ_LEERLAUF = 120000, LZ_FRAGE = 90000, LZ_TAGE = 400,
+      LZ_GERATEN = 2000,          // schneller falsch ist geraten
+      LZ_JE_ANTWORT = 600000,     // mehr bringt eine einzelne Antwort nie
+      LZ_REST = 60000;            // so viel zählt nach der letzten Antwort (Lösung ansehen)
+// letzte: letzte Eingabe; bis: bis hier ist gezählt; ms: gezählt, noch nicht gutgeschrieben
+const lz = {drin:false, letzte:Date.now(), bis:Date.now(), ms:0, echt:false};
+function lzZaehlen(){
+  const jetzt = Date.now(), pause = jetzt - lz.letzte;
+  if(lz.drin && pause >= 0 && pause < LZ_LEERLAUF) lz.ms += Math.max(0, jetzt - lz.bis);
+  lz.letzte = lz.bis = jetzt;
+}
+["pointerdown", "pointerup", "keydown", "input"].forEach(ev =>
+  document.addEventListener(ev, () => { lzHinweis(""); lzZaehlen(); }, {capture:true, passive:true}));
+function lzBuchen(echt){
+  const ms = Math.min(LZ_JE_ANTWORT, lz.ms), sek = Math.floor(ms/1000);
+  lz.ms = echt ? ms % 1000 : 0;
+  if(!echt) return;
+  lz.echt = true;
+  if(!sek) return;
+  const k = tagKey(Date.now()), tage = S.zeit.tage;
+  if(!tage[k]) Object.keys(tage).sort().slice(0, -LZ_TAGE).forEach(x => delete tage[x]);
+  tage[k] = (tage[k] || 0) + sek;
+}
+/* Aus grade() und dcAntwort(), vor dem Speichern. */
+function lzAntwort(ok, dauer, entdecken){
+  lzZaehlen();
+  lzBuchen(dauer >= LZ_GERATEN || (ok && !entdecken));
+}
 /* Aus render(): Beginn und Ende einer Runde am Wechsel der Ansicht erkennen. */
 function lzAnsicht(){
   const drin = view.name === "session" && !!SESS;
-  if(drin && !lzOffen) lzBeruehrt = Date.now();
-  if(!drin && lzOffen && lzUngesichert){ lzUngesichert = 0; save(); }
-  lzOffen = drin;
+  if(drin === lz.drin) return;
+  if(!drin && lz.echt){ lz.ms = Math.min(LZ_REST, lz.ms); lzBuchen(true); save(); }
+  Object.assign(lz, {drin, letzte:Date.now(), bis:Date.now(), ms:0, echt:false});
+}
+function lzHinweis(text){
+  let e = document.getElementById("lzhinweis");
+  if(!text){ if(e) e.remove(); return; }
+  if(!e){ e = document.createElement("div"); e.id = "lzhinweis"; e.className = "toast"; document.body.appendChild(e); }
+  if(e.textContent !== text) e.textContent = text;
 }
 function lzTick(){
-  const ruhe = Date.now() - lzBeruehrt;                 // unter 0: Die Uhr wurde zurückgestellt
-  if(!lzOffen || document.hidden || ruhe < 0 || ruhe > LZ_LEERLAUF) return;
-  const k = tagKey(Date.now()), tage = S.zeit.tage;
-  if(!tage[k]) Object.keys(tage).sort().slice(0, -LZ_TAGE).forEach(x => delete tage[x]);
-  tage[k] = (tage[k] || 0) + LZ_TAKT/1000;
-  if(++lzUngesichert >= 6){ lzUngesichert = 0; save(); }          // höchstens alle 30 Sekunden schreiben
+  if(!lz.drin || document.hidden) return;
+  const ruhe = Date.now() - lz.letzte;
+  if(ruhe < 0) lz.letzte = lz.bis = Date.now();        // Die Uhr wurde zurückgestellt
+  else if(ruhe >= LZ_LEERLAUF) lzSchliessen();
+  else if(ruhe >= LZ_FRAGE) lzHinweis("Bist du noch da? Tippe kurz, dann geht es weiter.");
 }
 setInterval(lzTick, LZ_TAKT);
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden){ lz.bis = Date.now(); lzTick(); }    // draußen verbrachte Zeit zählt nicht
+});
+/* Kein Abbruch durch das Kind: ohne Nachfrage, ohne Vermerk beim Paket (z:2). */
+function lzSchliessen(){
+  if(SESS.kind === "denkcheck") dcAbbrechen();
+  else{
+    logEvent("s", {q:SESS.kind, u:SESS.unitId || "", n:SESS.asked, c:SESS.right, ms:lz.letzte - SESS.begonnen, z:2});
+    save(); syncLeise(); stopRoboterAnimation(); stopMerken();
+    SESS = null;
+    go("home");
+  }
+  lzHinweis("Pause! Die Übung ist zu. Deine Antworten sind gespeichert.");
+}
+
+/* =============================================================== Einlösen
+   Das Kind entscheidet selbst, wann und wie viel (Regel der Eltern, 28.12.2026).
+   Eine Anfrage trägt eine Zufallskennung: Kommt sie zweimal an, zieht das Konto
+   trotzdem nur einmal ab. Solange unklar ist, ob sie ankam, steht sie in
+   S.kontoOffen, auch über einen Neustart hinweg, und eine andere ist nicht möglich. */
+const KD = {offen:false, min:0, nr:0, laeuft:false, text:""};
+const KD_FRISTEN = {holen:12000, takt:5000, runden:36};
+const kdWartet = () => !!(S.konto && S.konto.letzte && S.konto.letzte.zustand === "offen");
+async function kontoAnfrage(mehr){
+  const ctl = new AbortController(), stop = setTimeout(() => ctl.abort(), KD_FRISTEN.holen), nr = KD.nr;
+  try{
+    const r = await privateRequest("/konto", Object.assign({dev:S.dev}, mehr), {signal:ctl.signal});
+    const z = await r.json().catch(() => ({}));
+    // Eine Standabfrage, die sich mit einem Einlösen überschneidet, kann den Stand davor zeigen: verwerfen.
+    if(!mehr && nr !== KD.nr) return {};
+    if(mehr && r.status === 400) return {nein:"Das geht gerade nicht."};
+    if(r.status === 409 && z.grund === "konto") return {nein:String(z.error || "Das geht gerade nicht.")};
+    if(!r.ok) throw new Error("Antwort " + r.status);
+    const k = kontoSauber(z.konto);
+    if(k) k.um = Date.now();
+    S.konto = k;
+    // Kam die offene Einlösung an? Dann steht sie als letzte da. Steht dort nach einer
+    // Minute noch dieselbe wie vor dem Abschicken, kam sie nie an. Sonst bleibt sie offen.
+    const o = S.kontoOffen, l = k && k.letzte ? k.letzte.anfrage : "";
+    if(o && k && (mehr || l === o.anfrage || (l === o.davor && Date.now() - o.um > 60000))) S.kontoOffen = null;
+    save();
+    return {k};
+  }finally{ clearTimeout(stop); }
+}
+/* Nach jedem Abgleich. Scheitert es, bleibt der letzte Stand stehen. */
+async function kontoHolen(){
+  const vorher = JSON.stringify(Object.assign({}, S.konto, {um:0}));
+  try{ await kontoAnfrage(); }catch(e){ return; }
+  if(KD.offen) kdZeigen();
+  if(vorher !== JSON.stringify(Object.assign({}, S.konto, {um:0})) && view.name === "home") render();
+}
+const kontoBereit = () => !!S.konto && (!!S.kontoOffen || S.konto.moeglich >= S.konto.schritt) && !kdWartet();
+/* Satz und Knopf für die Startseite, auf Handy und Tablet gleich. */
+function kontoSatz(){
+  const k = S.konto, l = k && k.letzte;
+  if(!k) return "1 Minute lernen = 1 Minute Bildschirmzeit";
+  if(l && l.zustand === "offen") return `${minuten(l.minuten)} werden freigeschaltet …`;
+  if(k.zurueck) return `${minuten(k.zurueck)} ${k.zurueck === 1 ? "ist" : "sind"} zurück auf deinem Konto.`;
+  if(Date.now() - k.um > DAY) return `Stand vom ${new Date(k.um).toLocaleDateString("de-DE", {day:"numeric", month:"long"})}`;
+  return "1 Minute lernen = 1 Minute Bildschirmzeit";
+}
+function kontoOeffnen(){
+  const k = S.konto;
+  if(!k) return;
+  Object.assign(KD, {offen:true, text:"", min:Math.min(30, k.moeglich) - Math.min(30, k.moeglich) % k.schritt});
+  kdZeigen();
+  if(kdWartet()) kdWarten(k.letzte.anfrage); else kontoHolen();
+}
+function kontoZu(){ KD.offen = false; const e = document.getElementById("kdlg"); if(e) e.remove(); render(); }
+function kdMenge(n){
+  const k = S.konto, max = k.moeglich - k.moeglich % k.schritt;
+  KD.min = Math.max(Math.min(k.schritt, max), Math.min(max, n));
+  KD.text = ""; kdZeigen();
+}
+function kdZeigen(){
+  const k = S.konto;
+  if(!k) return kontoZu();
+  const offen = S.kontoOffen, max = offen ? offen.minuten : k.moeglich - k.moeglich % k.schritt,
+        zu = KD.laeuft || kdWartet(), fest = zu || !!offen;
+  KD.min = offen ? offen.minuten : Math.min(KD.min, max) || Math.min(k.schritt, max);
+  let e = document.getElementById("kdlg");
+  if(!e){ e = document.createElement("div"); e.id = "kdlg"; document.body.appendChild(e); }
+  e.innerHTML = `<div class="kd" role="dialog" aria-label="Zeit einlösen">
+    <button class="kzu" onclick="kontoZu()" aria-label="Schließen">✕</button>
+    <h2>Dein Guthaben: ${minuten(k.stand)}</h2>
+    ${max > 0 ? `<p>Wie viel möchtest du heute einlösen? Der Rest bleibt auf deinem Konto.</p>
+    <div class="kmenge"><button onclick="kdMenge(KD.min-S.konto.schritt)" ${fest || KD.min <= k.schritt ? "disabled" : ""} aria-label="weniger">−</button>
+      <b>${KD.min}</b><button onclick="kdMenge(KD.min+S.konto.schritt)" ${fest || KD.min >= max ? "disabled" : ""} aria-label="mehr">+</button>
+      <button class="kalles" onclick="kdMenge(1e6)" ${fest || KD.min >= max ? "disabled" : ""}>Alles</button></div>
+    <button class="klos" onclick="kontoEinloesen()" ${zu ? "disabled" : ""}>${offen && !zu ? "Noch einmal: " : ""}${minuten(KD.min)} einlösen</button>
+    <p class="kfuer">Gilt für alle deine Geräte zusammen.</p>`
+    : `<p>Einlösen kannst du ab ${minuten(k.schritt)}. Lerne noch ein bisschen!</p>`}
+    <p class="ktext">${esc(KD.text) || (zu ? "Einen Moment, die Zeit wird freigeschaltet …" : "")}</p></div>`;
+}
+async function kontoEinloesen(){
+  if(KD.laeuft || kdWartet() || !S.konto || !KD.min) return;
+  if(!S.kontoOffen) S.kontoOffen = {anfrage:bytesHex(crypto.getRandomValues(new Uint8Array(8))), minuten:KD.min,
+    davor:S.konto.letzte ? S.konto.letzte.anfrage : "", um:Date.now()};
+  const {anfrage, minuten:menge} = S.kontoOffen;
+  S.kontoOffen.um = Date.now(); KD.nr++;
+  save();                       // vor dem Abschicken: übersteht auch einen Neustart
+  KD.laeuft = true; KD.text = ""; kdZeigen();
+  try{
+    const z = await kontoAnfrage({anfrage, minuten:menge});
+    if(z.nein){ S.kontoOffen = null; save(); KD.text = z.nein; }
+  }catch(e){ KD.text = "Der Rechner zu Hause antwortet nicht. Probier es gleich noch einmal."; }
+  KD.laeuft = false; KD.nr++;
+  if(KD.offen) kdZeigen();
+  if(!KD.text) await kdWarten(anfrage);
+}
+/* Family Link braucht bis zu zwei Minuten: nachfragen, bis das Konto fertig ist.
+   Der Rechner nimmt je Gerät höchstens 30 Anfragen in der Minute an. */
+async function kdWarten(anfrage){
+  if(KD.wartet) return;
+  KD.wartet = true;
+  try{
+    for(let i = 0; i < KD_FRISTEN.runden && kdWartet(); i++){
+      await new Promise(f => setTimeout(f, KD_FRISTEN.takt));
+      await kontoAnfrage().catch(() => {});
+    }
+  }finally{ KD.wartet = false; }
+  const l = S.konto && S.konto.letzte;
+  if(l && l.anfrage === anfrage && l.zustand !== "offen"){
+    KD.text = l.zustand === "gebucht" ? `${minuten(l.minuten)} sind da. Viel Spaß!`
+      : "Das hat nicht geklappt. Deine Minuten sind noch auf dem Konto.";
+    if(!KD.offen) toast(KD.text);
+  }else if(l && l.anfrage !== anfrage) KD.text = "Das war schon eingelöst. Dein Guthaben stimmt.";
+  else if(!KD.text) KD.text = "Das dauert länger als sonst. Schau später noch einmal nach.";
+  if(KD.offen) kdZeigen(); else if(view.name === "home") render();
+}
 
 /* ================================================================== Abgleich
    Das Kind lernt auf mehreren Geräten (Handy, Tablet). Jedes schickt seinen Stand
@@ -1760,6 +1936,7 @@ async function syncStand(sofort){
       if(!r.ok) throw new Error("Antwort " + r.status);
       const z = await r.json();
       STAND.nameFehlt = STAND.kind = false;
+      kontoHolen();
       if(syncUebernehmen(z, gesendetBei)) STAND.stand = "";
       else{ STAND.stand = "Gleich noch einmal — du hast gerade geübt."; setTimeout(() => syncStand(true), 5000); }
     }
@@ -1777,9 +1954,8 @@ async function syncStand(sofort){
    Jedes Kind hat einen eigenen Spielstand, auch auf einem gemeinsamen Gerät.
    Der Stand, der gerade nicht spielt, liegt unter KIND_ABLAGE + Kennung im
    Speicher. Jedes Kind hat eine eigene Gerätekennung und wird einmal von den
-   Eltern verbunden: So bleiben auch Auswertung und Zeitkonto getrennt. Der
-   Tutorplan und die Elternwünsche gelten im Dienst noch für alle Geräte.
-   Gewechselt wird mit einem Neustart der Seite, damit nichts vom vorigen Kind
+   Eltern verbunden: So bleiben auch Auswertung, Zeitkonto, Tutorplan und
+   Elternwünsche getrennt (tutor/kinder.py). Gewechselt wird mit einem Neustart der Seite, damit nichts vom vorigen Kind
    im Arbeitsspeicher bleibt. */
 let kindFrage = "", kindHinweis = "";
 const nameKurz = n => String(n || "").replace(/\s+/g, " ").trim().slice(0, 18).trim();
@@ -1990,12 +2166,12 @@ function go(name, opts){
   render();
 }
 function render(){
+  lzAnsicht();
   const el = document.getElementById("app");
   el.innerHTML = (VIEWS[view.name] || VIEWS.home)();
   document.body.classList.toggle("insession", view.name === "session");
   el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
   if(view.name === "session") mountSession();
-  lzAnsicht();
   renderGef();   // D5: der Begleiter lebt außerhalb von #app, siehe unten
 }
 </script>
@@ -2550,9 +2726,6 @@ function fokusStand(){
 }
 
 /* ----------------------------------------------- Mission, Zeitkonto, Saison */
-const kontoText = k => k.voll ? `<b>${minuten(k.min)} gelernt.</b> Dein Konto ist voll: ${k.verdient} Minuten frei!`
-  : `<b>${minuten(k.min)} gelernt.</b> Noch ${minuten(k.fehlt)}, dann hast du ${
-     k.verdient ? "weitere " : ""}${KONTO.bonus} Minuten frei.`;
 function missionKarteHtml(){
   const m = mission(), s = saison();
   return `<div class="card" id="mission" style="margin-bottom:12px">
@@ -2566,7 +2739,10 @@ function missionKarteHtml(){
     ${m.naechster ? `<button class="btn wide" style="margin-top:12px" onclick="${m.naechster.los}">${m.naechster.knopf}</button>`
       : `<div style="margin-top:11px;font-weight:700">Geschafft! Dein Fundstück liegt in der Sammlung.</div>`}
     <div class="sep"></div>
-    <div style="font-size:15.5px">⏳ ${kontoText(konto())}</div>
+    <div class="row" id="konto" style="align-items:center;gap:10px;font-size:15.5px"><span class="grow">⏳ ${S.konto
+      ? `<b>${minuten(S.konto.stand)} Guthaben.</b> ` : ""}Heute ${minuten(konto().min)} gelernt.<br>
+      <span class="muted" style="font-size:14px">${kontoSatz()}</span></span>
+      ${S.konto ? `<button class="btn" onclick="kontoOeffnen()" ${kontoBereit() || kdWartet() ? "" : "disabled"}>Einlösen</button>` : ""}</div>
   </div>`;
 }
 const saisonHtml = s => `<div class="card" style="margin-bottom:12px">
@@ -3108,6 +3284,7 @@ function grade(ok){
   // sehen? Der erscheint automatisch bei einer falschen Antwort, sofern das
   // Paket einen mitbringt.
   const dauer = Math.max(0, Math.min(600000, Date.now() - (SESS.gezeigt || Date.now())));
+  lzAntwort(ok, dauer, t.type === "entdecken");
   const gesehenerTipp = (!ok && t.hint) ? 1 : 0;
   const sk0 = skillOf(t.skill) || {};
 
@@ -4606,6 +4783,7 @@ function dcAntwort(ok){
   const t = curTask(), lauf = dcOffenerLauf();
   SESS.answered = true; SESS.lastOk = ok;
   const dauer = Math.max(0, Math.min(600000, Date.now() - (SESS.gezeigt || Date.now())));
+  lzAntwort(ok, dauer);
   if(lauf){
     const d = dcDim(lauf, SESS.dcRunde, t.dcDim);
     d.folge.push({id:t.dcId, stufe:t.dcStufe, o:ok ? 1 : 0, ms:dauer});
@@ -5347,6 +5525,7 @@ function setupNative(){
   if(P.SplashScreen) try{ P.SplashScreen.hide(); }catch(e){}
   if(P.App) try{
     P.App.addListener("backButton", () => {
+      if(KD.offen) return kontoZu();
       if(view.name === "session") return quitSession();
       if(view.name !== "home") return go("home");
       P.App.exitApp();

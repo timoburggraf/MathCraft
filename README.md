@@ -192,7 +192,11 @@ hinein, weder unter dem alten noch unter dem neuen Namen: Es könnte ein anderes
 Kind auf seinem bisherigen Gerät kurz zurückbenennen, das neue unter diesem Namen abgleichen, dann beide umbenennen. Das
 geht nicht mehr, sobald ein anderes Kind den früheren Namen trägt. Hat ein Zweitgerät vor dem ersten Abgleich unter einem
 falschen Namen geübt, bleibt es ebenfalls draußen: dort „Alles löschen“ und mit dem richtigen Namen neu verbinden.
-Der Tutorplan und die Elternwünsche gelten im Dienst noch für alle Geräte gemeinsam.
+
+Ab 1.30 hat auch jedes Kind seinen eigenen Tutorplan und eigene Elternwünsche (`tutor/kinder.py`, Ablage unter
+`kind/<Kennung>/` neben den früheren gemeinsamen Dateien). Auf der Elternseite gelten sie für das oben gewählte Kind.
+Beim ersten Start übernimmt das Kind mit den meisten Antworten den bisherigen Plan und die Wünsche, einmalig und als
+Kopie. Ein Gerät ohne gemeinsamen Lernstand bleibt für sich, bis es abgeglichen hat.
 
 ---
 
@@ -411,14 +415,20 @@ Aufgaben, Auswahl, Bewertung und Abgleich stehen in `src/app.html`; die Tablet-F
   Die Schrift erkennt Google ML Kit auf dem Gerät (`StiftPlugin.java`, einmal WLAN zum Laden, danach offline). Gewertet wird
   nur, was zwei Sprachmodelle gleich lesen und was vorher als „Ich lese …“ dastand; sonst wird nachgefragt.
 * **Mission:** jeden Tag Aufwärmen, neues Paket, selbst gewähltes Paket. Alle drei bringen ein Fundstück der Monats-Saison.
-* **Zeitkonto:** 15 Minuten Lernen = 30 Minuten Bildschirmzeit, höchstens 60 extra am Tag. Es zählt nur Zeit in einer
-  offenen Aufgabe mit einer Berührung in den letzten zwei Minuten, alle Geräte zusammen. Freigegeben wird von Hand; der
-  Stand steht auf der Elternseite. Die Regel steht zweimal: `KONTO` in `src/app.html` und in `tutor/abgleich.py`.
+* **Zeitkonto:** 1 Minute Lernen = 1 Minute Bildschirmzeit, sparen und einlösen ohne Tagesgrenze, alle Geräte zusammen.
+  Gezählt wird die Zeit von Eingabe zu Eingabe in einer offenen Aufgabe, gutgeschrieben erst mit einer Antwort (höchstens
+  zehn Minuten je Antwort, danach noch eine Minute zum Ansehen der Lösung; in unter zwei Sekunden falsch Geratenes bringt nichts). Nach zwei Minuten ohne Eingabe schließt
+  sich die Übung, und diese zwei Minuten zählen nicht.
+* **Einlösen:** Das Guthaben führt ein eigener Dienst auf demselben Rechner, der auch die Bildschirmzeit freischaltet. Er
+  gehört nicht zu diesem Repo; `tutor/bildschirmzeit.py` meldet ihm die Lernzeit und reicht das Einlösen weiter.
+  Eingerichtet wird das in `MC_STATE_HOME/konto.json` (Adresse, Gerätekennung → Schlüssel des Kindes). Ohne diese Datei
+  oder ohne den Dienst zeigt die App nur die gelernten Minuten.
 * **Update-Kanal:** `/version?geraet=tablet` und `/app.apk?geraet=tablet` (`dist/version-tablet.json`, `dist/MathCraft-Tablet.apk`).
 * **Emulatoren** dürfen dem Heim-Dienst nichts melden; dafür gibt es die Probefassung (`MC_PROBE=1`, siehe `build/android_test.py`).
 
 ```bash
 .venv/bin/python build/kinder_test.py      # zwei Kinder, getrennte Spielstände, gegen einen Wegwerf-Dienst
+.venv/bin/python build/konto_test.py       # Bonuszeit einlösen (Schein-Konto), Plan und Wünsche je Kind
 .venv/bin/python build/tablet_test.py      # jede Aufgabe im Querformat, Stift, Mission, Lösungsbilder
 .venv/bin/python build/android_test.py <apk>   # echte Schrifterkennung im Emulator (braucht websocket-client)
 ```

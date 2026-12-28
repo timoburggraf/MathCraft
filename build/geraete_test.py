@@ -156,10 +156,10 @@ def main():
             for p, sek in ((handy, 505), (tablet, 430)):       # zusammen 935 s = 15 volle Minuten
                 p.evaluate("s => { S.zeit.tage[tagKey(Date.now())] = s; save(); }", sek)
             abgleich(handy); abgleich(tablet); abgleich(handy)
-            k = [p.evaluate("() => [konto().min, konto().verdient]") for p in (handy, tablet)]
+            k = [p.evaluate("() => konto().min") for p in (handy, tablet)]
             seite = dienst.get("/eltern").text
-            pruefe(k == [[15, 30], [15, 30]], "Handy und Tablet: 15 Minuten gelernt, 30 verdient", k)
-            pruefe("heute <b>15 Minuten</b> gelernt, <b>30 Minuten</b>" in seite, "Elternseite: dieselben Minuten")
+            pruefe(k == [15, 15], "Handy und Tablet: 15 Minuten gelernt", k)
+            pruefe("heute <b>15 Minuten</b> gelernt</p>" in seite, "Elternseite: dieselben Minuten")
 
             print("8 Tablet-Ansicht: Einstellungen zeigen den Abgleich")
             tablet.evaluate("() => go('settings')")

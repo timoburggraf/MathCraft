@@ -56,14 +56,25 @@ Stand 1.29: gebaut und getestet (kinder 68, abgleich 133, geraete 24, security, 
 zwei Runden: vier Blocker behoben (alter Name nach Umbenennen, veraltete Ablage, zweites Fenster speichert bzw. wechselt).
 Ausgerollt am 28.12.2026, 10:28 (`/opt/mathcraft/releases/v3-20261228b`, Rückweg `v3-20261129`).
 
-## Nächste Fassung 1.30 (Zielbild vorgeschlagen, Bestätigung durch Timo steht aus)
+## Fassung 1.30: Bonuszeit 1:1, Einlösen, Tutorplan je Kind (Entscheidungen von Timo, 28.12.2026)
 
-Von Timo am 28.12.2026 entschieden: Tutorplan und Elternwünsche je Kind trennen; 1 Minute Lernen = 1 Minute Bildschirmzeit,
-sparen und einlösen, Menge frei wählbar; Lernzeit zählt nur mit echten Antworten.
-Vorgeschlagen: Die Uhr läuft nach einer Antwort höchstens 4 Minuten weiter; schnell geratene falsche verlängern sie nicht.
-Konto, Einlösen und Tagesgrenze führt ein eigener Dienst einer anderen Sitzung (127.0.0.1:8798): MathCraft meldet Sekunden je
-Tag und zeigt den Stand; Zuordnung Kind → Schlüssel außerhalb des Repos; ohne den Dienst nur die eigenen Minuten.
-Offen: Tagesgrenze (keine oder 120 Minuten), sofortige Freigabe.
+Fertig, wenn: 20 Minuten Lernen sind 20 Minuten Guthaben auf Handy, Tablet und Elternseite, ohne Verfall und Tagesgrenze;
+das Kind löst frei wählbar selbst ein, ohne Meldung an die Eltern; nach 2 Minuten ohne Eingabe schließt sich die Übung und
+diese Zeit zählt nicht, bloßes Herumtippen bringt nichts; Tutorplan und Elternwünsche je Kind; Tests grün, Gegenprüfung ohne
+Blocker, ausgerollt und am Tablet nachgewiesen. Nicht dabei: Konto-Dienst und Family Link (andere Sitzung).
+
+Eigene Festlegungen: Gutschrift erst mit einer Antwort, höchstens 10 Minuten je Antwort, unter 2 Sekunden falsch zählt nicht;
+Nachfrage „Bist du noch da?“ nach 90 Sekunden; das Schließen gilt nicht als Abbruch (`s`-Ereignis mit z 2).
+Konto-Dienst: läuft seit 28.12.2026 auf demselben Rechner (Adresse in `konto.json`). Eine Einlösung gilt für alle Geräte des
+Kindes zusammen; Antwort ohne `stand`/`herkunft` = nicht erreichbar. `konto.json` legt das Ausrollskript an.
+
+| AP | Inhalt | Status | Nachweis |
+|---|---|---|---|
+| 1 | Dienst: `kinder.py`, `bildschirmzeit.py`, `/konto`, Elternseite je Kind | abgenommen | konto 87/87, eltern 111/111, abgleich 132/132, security OK, sync 49/49, kinder 68/68 |
+| 2 | App: Lernzeit, Schließen, Einlösen auf Handy und Tablet | abgenommen | tablet 120/120, konto 87/87, logic 292, qa 43, smoke 121 Pakete, Fotos gesichtet |
+| 3 | Gegenprüfung | abgenommen | Drei Runden, zuletzt ohne Blocker; fünf Blocker behoben (doppeltes Einlösen, Gerät in zwei Beständen, Pause als Abbruch); Prüfungen schlagen ohne die Korrekturen an |
+| 4 | Release, Ausrollen (sudo Timo), Tablet, Handy | offen | |
+| 5 | Einlösen am echten Konto-Dienst nachweisen | offen | |
 
 ## Erkenntnisse
 - `qa_test` und `gef_animation_test` messen dicht an Animationszeiten und kippen unter Volllast: nicht neben `smoke_test` starten.
@@ -75,4 +86,5 @@ Offen: Tagesgrenze (keine oder 120 Minuten), sofortige Freigabe.
   richtig gelesen, 13 und 41 zählen nicht als 14. Die Schrift des Kindes ist damit noch nicht belegt.
 - Kinder setzen mitten in der Zahl ab: Nachgefragt wird erst nach 1,5 s ohne neuen Strich, sonst löschte die Nachfrage
   eine halbe 4.
-- Offen (Entscheidung Timo): Das Zeitkonto zählt auch ohne Antwort, wenn alle zwei Minuten jemand tippt.
+- Der Dienst nimmt je Gerät höchstens 30 Anfragen in der Minute an. Wer in der App nachfragt (Einlösen), muss darunter bleiben.
+- Antworten können sich überholen: Eine Standabfrage von vor dem Einlösen darf dessen Ergebnis nicht überschreiben.

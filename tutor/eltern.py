@@ -10,6 +10,7 @@ Eine Trefferquote ohne die Angabe, woraus sie gebildet wurde, verleitet zu
 Schlüssen, die die Daten nicht hergeben.
 """
 import html
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -19,10 +20,8 @@ import curriculum as C
 
 FARBE = {"sitzt": "#2fd77f", "hakt": "#ff5a68", "arbeit": "#ffb238", "unberuehrt": "#5a6a8c"}
 
-# Elternwunsch 03.09.2026: Diese Abschnitte werten weiterhin geräteübergreifend
-# aus (Elternwünsche, Tutorplan, Vorratsteil, Technik samt Gerätetabelle und
-# Z1-Gegenprobe) — der dezente Zusatz an ihrer Überschrift sagt das dazu,
-# damit niemand annimmt, sie folgten der Spieler-Auswahl oben auf der Seite.
+# Der Vorratsteil gilt für alle Kinder — der dezente Zusatz an seiner Überschrift
+# sagt das dazu, damit niemand annimmt, er folge der Auswahl oben auf der Seite.
 _ALLE_SPIELER = ('<span class="muted" style="font-weight:400;font-size:13px">'
                  ' — gilt für alle Spieler</span>')
 
@@ -673,7 +672,7 @@ def _planposten_status(skill_id, seit, einheiten_je_fertigkeit, offene_gesamt):
            for e in ev):
         return "gestellt"
     einheiten = set(einheiten_je_fertigkeit.get(skill_id) or [])
-    abbrueche = sum(1 for e in ev if e.get("e") == "s" and e.get("t", 0) >= seit
+    abbrueche = sum(1 for e in ev if e.get("e") == "s" and e.get("z") != 2 and e.get("t", 0) >= seit
                      and int(e.get("n") or 0) == 0 and e.get("u") in einheiten)
     if abbrueche >= 2:
         return "verweigert"
@@ -694,7 +693,7 @@ def _tutor(u):
     p = L.lies_plan()
     if not p:
         return f"""
-        <h2>Was der Tutor sich denkt{_ALLE_SPIELER}</h2>
+        <h2>Was der Tutor sich denkt</h2>
         <div class="card">
           <div class="muted" style="font-size:14px">Noch hat er nicht nachgedacht.
             Er meldet sich von selbst, sobald genug Verlauf da ist —
@@ -781,7 +780,7 @@ def _tutor(u):
                    f'Diesmal keiner: {esc(klartext(dc["grund"]))}</div></div>')
 
     return f"""
-    <h2>Was der Tutor sich denkt{_ALLE_SPIELER}</h2>
+    <h2>Was der Tutor sich denkt</h2>
     <div class="card">
       <div class="def">Der Tutor entscheidet selbst — keine feste Schwelle überstimmt
         ihn. Hier steht, was er vorhat und warum, in seinen eigenen Worten. Bist du
@@ -872,7 +871,7 @@ def _wunsch_status(w, einheiten_je_fertigkeit, wirkung):
         import speicher as SP
         einheiten = _ziel_einheiten(w, einheiten_je_fertigkeit)
         abbrueche = sum(1 for e in SP.alle_ereignisse()
-                         if e.get("e") == "s" and e.get("t", 0) >= w.get("t", 0)
+                         if e.get("e") == "s" and e.get("z") != 2 and e.get("t", 0) >= w.get("t", 0)
                          and int(e.get("n") or 0) == 0 and e.get("u") in einheiten)
         if abbrueche >= 2:
             return f'wird verweigert ({abbrueche}× weggetippt)', FARBE["hakt"]
@@ -951,7 +950,7 @@ def _wuensche(u):
         for b in u["bereiche"])
 
     return f"""
-    <h2>Deine Wünsche{_ALLE_SPIELER}</h2>
+    <h2>Deine Wünsche</h2>
     <div class="card">
       <div class="def">Ein Wunsch wirkt spätestens auf das zweite Paket, nachdem das Handy
         das nächste Mal im WLAN war. Er taucht dann oben im Protokoll als Begründung auf,
@@ -1137,7 +1136,7 @@ def _technik(u):
                  f'{A.WOCHEN*7} Tage und sind auf dem Gerät verfallen.</div>'
                  if z["verfallen"] else "")
     return f"""
-    <h2 id="technik">Technik und Datengrundlage{_ALLE_SPIELER}</h2>
+    <h2 id="technik">Technik und Datengrundlage</h2>
     <details{" open" if z["abweichung"] else ""}>
       <summary class="muted" style="cursor:pointer;font-size:14px;margin-bottom:12px">
         Woher die Zahlen kommen, welches Gerät sie liefert und ob der Nachschub reicht
@@ -1198,13 +1197,10 @@ def _zeitkonto_karte(bestand, namen):
     stempel = datetime.fromtimestamp(zuletzt / 1000).strftime("%d.%m.%Y, %H:%M Uhr") if zuletzt else "–"
     heute = datetime.now().date()
     tage = [abgleich.zeitkonto(bestand, (heute - timedelta(days=i)).isoformat()) for i in range(7)]
-    zeilen = "".join(
-        f'<tr><td>{datetime.fromisoformat(k["tag"]):%d.%m.}</td>'
-        f'<td class="r">{k["min"]} min</td><td class="r">{k["verdient"]} min</td></tr>' for k in tage)
-    return (f'<div class="card"><p><b>{esc(name)}</b>: heute <b>{tage[0]["min"]} Minuten</b> gelernt, '
-            f'<b>{tage[0]["verdient"]} Minuten</b> Zusatzzeit verdient. Freigeben in Family Link</p>'
-            f'<div class="scroll"><table><tr><th>Tag</th><th class="r">gelernt</th>'
-            f'<th class="r">verdient</th></tr>{zeilen}</table></div>'
+    zeilen = "".join(f'<tr><td>{datetime.fromisoformat(k["tag"]):%d.%m.}</td>'
+                     f'<td class="r">{k["min"]} min</td></tr>' for k in tage)
+    return (f'<div class="card"><p><b>{esc(name)}</b>: heute <b>{tage[0]["min"]} Minuten</b> gelernt</p>'
+            f'<div class="scroll"><table><tr><th>Tag</th><th class="r">gelernt</th></tr>{zeilen}</table></div>'
             f'<p class="muted" style="font-size:13px">Stand der letzten Meldung: {esc(stempel)}</p></div>')
 
 
@@ -1220,9 +1216,9 @@ def _zeitkonto(home, stand):
             karten.append(_zeitkonto_karte(abgleich.stand_lesen(datei), namen))
         except Exception:      # ein kaputter Bestand darf die Seite nicht umwerfen
             karten.append('<div class="card"><p class="muted">Ein Spielstand ist gerade nicht lesbar.</p></div>')
-    k = abgleich.KONTO
-    erklaerung = (f'<p class="muted" style="font-size:14px">{k["block"]} Minuten Lernen = {k["bonus"]} Minuten frei, '
-                  f'höchstens {k["deckel"]} am Tag. Handy und Tablet zählen zusammen.</p>')
+    erklaerung = ('<p class="muted" style="font-size:14px">1 Minute Lernen = 1 Minute Bildschirmzeit. Dein Kind spart die '
+                  'Minuten und löst sie selbst ein. Handy und Tablet zählen zusammen. Nach zwei Minuten ohne Eingabe '
+                  'schließt sich die Übung, und diese zwei Minuten zählen nicht.</p>')
     inhalt = "".join(karten) or '<div class="card"><p class="muted">Noch ist keine Lernzeit angekommen.</p></div>'
     return f'<h2 id="zeitkonto">Zeitkonto</h2>{erklaerung}{inhalt}'
 
@@ -1230,8 +1226,9 @@ def _zeitkonto(home, stand):
 def seite(zusatz="", spieler=None, home=None):
     """spieler: die Geräte-Id aus /eltern?spieler=... (server.py reicht sie
     unverändert durch). Sie bestimmt, wessen Ereignisse die spielerbezogenen
-    Abschnitte zeigen (Elternwunsch 03.09.2026) — Elternwünsche, Tutorplan,
-    Vorratsteil und Technik bleiben davon unberührt (_ALLE_SPIELER).
+    Abschnitte zeigen (Elternwunsch 03.09.2026), und damit auch das Kind:
+    Tutorplan, Wünsche und Zählung gelten für alle Geräte dieses Kindes
+    (Elternwunsch 28.12.2026). Nur der Vorratsteil gilt für alle (_ALLE_SPIELER).
 
     Fehlt der Parameter oder passt er zu keinem bekannten Gerät, fällt die
     Auswahl still auf das zählende Gerät mit den meisten Antworten zurück;
@@ -1250,6 +1247,24 @@ def seite(zusatz="", spieler=None, home=None):
             gezaehlt = [g for g in stand if g["gezaehlt"]]
             gewaehlt = max(gezaehlt, key=lambda g: g["zuletzt"]) if gezaehlt else stand[0]
 
+    kreis = None
+    if home is not None and gewaehlt:
+        import kinder
+        try:
+            kreis = kinder.kreis_von(home, gewaehlt["dev"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            kreis = SP.Kreis("g" + gewaehlt["dev"], frozenset([gewaehlt["dev"]]))
+    with SP.im_kreis(kreis):
+        fertig = _seite(zusatz, home, stand, gewaehlt)
+    if gewaehlt:            # die Knöpfe gelten für das gezeigte Kind
+        fertig = re.sub(r'(<form method="post" action="/(?:wunsch|tutor-jetzt)"[^>]*>)',
+                      lambda m: m.group(1) + f'<input type="hidden" name="spieler" value="{esc(gewaehlt["dev"])}">', fertig)
+    return fertig
+
+
+def _seite(zusatz, home, stand, gewaehlt):
+    """Die Seite für das gewählte Gerät; läuft im Kreis seines Kindes."""
+    import speicher as SP
     if gewaehlt:
         u = A.ueberblick(ereignisse=SP.ereignisse_von(gewaehlt["dev"]))
         name = gewaehlt["name"] or None

@@ -53,7 +53,7 @@ const T_KRAFT = {strukturen:"Muster", schlussketten:"Logik", algorithmik:"Robote
                  umkehren:"Rückwärts", merken:"Merken", systematik:"Probieren", rechnen:"Rechnen"};
 
 VIEWS.home = function(){
-  const p = S.profile, m = mission(), k = konto(), s = saison(), anteil = k.voll ? 100 : k.imBlock/KONTO.block*100;
+  const p = S.profile, m = mission(), k = konto(), s = saison(), guthaben = S.konto, anteil = Math.min(100, k.min/60*100);
   const kraefte = DENKCHECK ? dcSuperkraefte(dcLetzterFertiger()) : [], check = !!dcKarte();
   const ab = Math.max(0, s.zahl - 5), stuecke = Array.from({length:6}, (_, i) => ab + i).filter(i => i < SAISON_STUECKE);
   const gruss = m.fertig ? "Mission geschafft!" : T_GRUSS[today() % T_GRUSS.length];
@@ -69,11 +69,10 @@ VIEWS.home = function(){
        : `<button class="los" onclick="startNext()">▶ Noch ein Paket: ${esc(kurzTitel(nextUnit()))}</button>`}</div></div>
    <div class="tkonto tkarte"><div class="ober">Dein Zeitkonto</div>
      <div class="tuhr"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50"/>${anteil ? `<circle class="v" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${anteil} 100"/>` : ""}</svg>
-       <div><b>${k.min}</b><span>${k.min === 1 ? "Minute" : "Minuten"} gelernt</span></div></div>
-     <p>${k.voll ? `<b>${k.verdient} Minuten Freizeit</b> hast du dir heute verdient. Super!`
-       : `<b>Noch ${minuten(k.fehlt)}</b>, dann hast du ${k.verdient + KONTO.bonus} Minuten Freizeit verdient.`}</p>
-     <small>${k.voll ? "Morgen geht es von vorn los" : k.verdient ? `Schon verdient: ${k.verdient} Minuten extra`
-       : `Heute noch möglich: ${k.offen} Minuten extra`}</small></div>
+       <div><b>${guthaben ? guthaben.stand : k.min}</b><span>${guthaben ? "Minuten<br>Guthaben" : (k.min === 1 ? "Minute" : "Minuten") + " gelernt"}</span></div></div>
+     ${guthaben ? `<p>Heute <b>${minuten(k.min)}</b> gelernt</p>
+       <button class="los klein" onclick="kontoOeffnen()" ${kontoBereit() || kdWartet() ? "" : "disabled"}>Zeit einlösen</button>` : ""}
+     <small>${kontoSatz()}</small></div>
    ${tFuchsKarte(tFuchsText())}
    <button class="tstand tkarte" onclick="${check ? "dcOeffnen()" : "go('stats')"}">
      <div class="ober">${check ? "Denk-Check" : "Deine Superkräfte"}</div>

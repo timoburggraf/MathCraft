@@ -317,12 +317,11 @@ def _zeitkonto_pruefen(dienst):
     add("(Z) Das zweite Gerät erfährt die Zeit des ersten",
         antworten[1].get("zeitAndere") == {heute: 620}, str(antworten[1].get("zeitAndere")))
     seite, teil = abschnitt()
-    add("(Z) Die Elternseite zeigt dieselben Minuten (620 s + 415 s = 17 min, 30 verdient)",
-        "<b>Alex</b>: heute <b>17 Minuten</b> gelernt, <b>30 Minuten</b>" in teil
-        and '<td class="r">17 min</td><td class="r">30 min</td>' in teil
-        and "Freigeben in Family Link" in teil and teil.count("<tr><td>") == 7)
+    add("(Z) Die Elternseite zeigt dieselben Minuten (620 s + 415 s = 17 min)",
+        "<b>Alex</b>: heute <b>17 Minuten</b> gelernt</p>" in teil
+        and '<td class="r">17 min</td></tr>' in teil and teil.count("<tr><td>") == 7)
     add("(Z) Regel und Stand der letzten Meldung sind erklärt",
-        "15 Minuten Lernen = 30 Minuten frei, höchstens 60 am Tag" in teil
+        "1 Minute Lernen = 1 Minute Bildschirmzeit" in teil
         and re.search(r"letzten Meldung: \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr", teil) is not None)
     add("(Z) Das Zeitkonto steht weit oben und ohne Skript",
         seite.find('id="zeitkonto"') < seite.find('id="denkcheck"') and "<script" not in seite)

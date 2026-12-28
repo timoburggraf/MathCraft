@@ -217,12 +217,29 @@ def build_app(security_config=None):
             ereignisse = []
         # Spielername (Elternwunsch 02.09.2026): ein Sync-Metadatum neben den
         # Ereignissen, kein Ereignisfeld — die Säuberung übernimmt speicher.py.
-        try:
-            ack, neu = SP.schreibe(dev, ereignisse, d.get("stats"),
-                                    int(time.time() * 1000), d.get("name"))
-        except ValueError as e:
-            return jsonify(error=str(e)), 400
+        kreis, klar = kreis_oder_allein(dev)
+        with SP.im_kreis(kreis):
+            try:
+                ack, neu = SP.schreibe(dev, ereignisse, d.get("stats"),
+                                        int(time.time() * 1000), d.get("name"))
+            except ValueError as e:
+                return jsonify(error=str(e)), 400
+            if not klar:        # angenommen ist es; Plan und Wünsche behält die App, bis es wieder geht
+                return jsonify(ok=True, ack=ack, neu=neu)
+            return sync_antwort(ack, neu, d.get("mehr"))
 
+    def kreis_oder_allein(dev):
+        """(Kreis des Geräts, True). Ist ein Lernstand unlesbar, darf keine Übertragung
+        scheitern — aber auch nichts beim falschen Kind landen: dann (Gerät allein, False)."""
+        import kinder
+        try:
+            return kinder.kreis_von(access.home, dev), True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            print(f"Zuordnung der Kinder gescheitert: {type(e).__name__}", flush=True)
+            return SP.Kreis("g" + dev, frozenset([dev])), False
+
+    def sync_antwort(ack, neu, mehr):
+        """Wünsche und Plan dieses Kindes; läuft in seinem Kreis."""
         import lehrer as L
         # Der Tutor plant nach einer Übertragung selbst (Elternwunsch 23.11.2026),
         # aber nur, wenn es sich lohnt (L.faellig) und höchstens L.AUTO_MAX_TAG-mal
@@ -230,7 +247,7 @@ def build_app(security_config=None):
         # Er läuft im Hintergrund; diese Antwort trägt noch den bisherigen Plan.
         # Kommt der Verlauf in Häppchen ("mehr": es folgen weitere), wartet er
         # auf das letzte, statt auf einem halben Verlauf zu planen.
-        if neu and not d.get("mehr"):
+        if neu and not mehr:
             L.vielleicht_nachdenken()
 
         # Die Check-Anforderung geht nur hinaus, solange sie offen ist — nach
@@ -285,11 +302,62 @@ def build_app(security_config=None):
             return jsonify(error="gemeinsamer Stand nicht verfügbar"), 500
         return jsonify(ok=True, **antwort)
 
+    @app.post("/konto")
+    def konto():
+        """Bonuszeit: Lernzeit melden und Kontostand holen; mit minuten/anfrage einlösen.
+
+        Signiert wie /sync, und immer nur das Konto des Kindes, zu dem dieses
+        Gerät gehört. konto null heißt: nicht eingerichtet, die App zeigt dann
+        nur die gelernten Minuten."""
+        import bildschirmzeit as B
+        import kinder
+        if vom_emulator():
+            return jsonify(error="Emulatoren melden nichts"), 403
+        d = request.get_json(force=True, silent=True)
+        dev = g.device["dev"]
+        if not isinstance(d, dict) or d.get("dev") != dev:
+            return jsonify(error="unbrauchbare Anfrage"), 400
+        if dev in SP.ignorierte():
+            return jsonify(error="nicht mitgezählt"), 409
+        try:
+            bestand = kinder.bestand_von(access.home, dev)
+        except (OSError, ValueError, KeyError, TypeError):
+            return jsonify(error="gemeinsamer Stand nicht verfügbar"), 500
+        if bestand is None:
+            return jsonify(ok=True, konto=None)
+        try:
+            if "anfrage" in d:
+                stand = B.einloesen(access.home, bestand, d.get("minuten"), d["anfrage"])
+            else:
+                stand = B.melden(access.home, bestand)
+        except ValueError:
+            return jsonify(error="unbrauchbare Anfrage"), 400
+        except B.Abgelehnt as e:
+            return jsonify(error=str(e), grund="konto"), 409
+        except B.Weg as e:
+            print(f"Bonuszeit-Konto nicht erreichbar: {e}", flush=True)
+            return jsonify(error="Konto nicht erreichbar"), 503
+        return jsonify(ok=True, konto=stand)
+
+    def kreis_der_eltern():
+        """Das Kind, das auf der Elternseite gewählt ist. Wirft ValueError, wenn es unklar ist."""
+        import kinder
+        return kinder.kreis_gewaehlt(access.home, (request.form.get("spieler") or "").strip())
+
+    def zur_elternseite():
+        dev = (request.form.get("spieler") or "").strip()
+        return Response(status=303, headers={"Location": "/eltern" + ("?" + urlencode({"spieler": dev}) if dev else "")})
+
     @app.post("/tutor")
     def tutor():
         """Den Tutor von Hand anstoßen — für die Elternseite und zum Ausprobieren."""
         import lehrer as L
-        p, log = L.denk_nach()
+        try:
+            kreis = kreis_der_eltern()
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        with SP.im_kreis(kreis):
+            p, log = L.denk_nach()
         if not p:
             return jsonify(ok=False, grund=" | ".join(log)), 200
         return jsonify(ok=True, entscheidungen=len(p["plan"]), ms=p["ms"])
@@ -342,10 +410,15 @@ def build_app(security_config=None):
         """Der Knopf auf der Elternseite. Danach zurück zur Seite."""
         import lehrer as L
         try:
-            L.denk_nach()
+            kreis = kreis_der_eltern()
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        try:
+            with SP.im_kreis(kreis):
+                L.denk_nach()
         except Exception as e:
             print(f"Tutor gescheitert: {type(e).__name__}")
-        return Response(status=303, headers={"Location": "/eltern"})
+        return zur_elternseite()
 
     @app.get("/eltern")
     def eltern():
@@ -384,13 +457,14 @@ def build_app(security_config=None):
             return jsonify(error="unbekanntes Ziel"), 400
 
         try:
-            if art == "weg":
-                SP.wunsch_loeschen(ziel, kennung)
-            else:
-                SP.wunsch_setzen(ziel, kennung, art, int(time.time() * 1000))
+            with SP.im_kreis(kreis_der_eltern()):
+                if art == "weg":
+                    SP.wunsch_loeschen(ziel, kennung)
+                else:
+                    SP.wunsch_setzen(ziel, kennung, art, int(time.time() * 1000))
         except ValueError as e:
             return jsonify(error=str(e)), 400
-        return Response(status=303, headers={"Location": "/eltern"})
+        return zur_elternseite()
 
     @app.post("/geraet")
     def geraet():

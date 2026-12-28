@@ -577,10 +577,11 @@ def saeubere(obj):
 # -------------------------------------------------------------------- Ablage
 
 def lies_plan():
-    if not PLAN.exists():
+    datei = SP.kreisdatei(PLAN)          # je Kind ein Plan
+    if not datei.exists():
         return None
     try:
-        p = json.loads(PLAN.read_text("utf-8"))
+        p = json.loads(datei.read_text("utf-8"))
         return p if isinstance(p, dict) else None
     except (ValueError, OSError):
         return None
@@ -588,8 +589,9 @@ def lies_plan():
 
 def schreib_plan(p):
     try:
-        PLAN.parent.mkdir(parents=True, exist_ok=True)
-        PLAN.write_text(json.dumps(p, ensure_ascii=False, indent=1), "utf-8")
+        datei = SP.kreisdatei(PLAN)
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text(json.dumps(p, ensure_ascii=False, indent=1), "utf-8")
     except OSError as e:
         print(f"   !  Plan nicht gespeichert: {e}")
 
@@ -711,7 +713,8 @@ def kurz_abgebrochen(ev, seit):
     for e in reversed(ev):
         if (e.get("t") or 0) < seit:
             break
-        if e.get("e") == "s" and e.get("z") and int(e.get("n") or 0) < KURZ:
+        # z 2: Die App hat nach zwei Minuten ohne Eingabe selbst geschlossen — eine Pause, kein Hilferuf.
+        if e.get("e") == "s" and e.get("z") and e.get("z") != 2 and int(e.get("n") or 0) < KURZ:
             return True
     return False
 
@@ -760,8 +763,9 @@ def _auto_frei(jetzt_ms=None):
     Deckel greift ab dem nächsten Lauf wieder.
     """
     jetzt_ms = jetzt_ms or int(time.time() * 1000)
+    datei = SP.kreisdatei(AUTO_PROTOKOLL)        # der Deckel gilt je Kind
     try:
-        liste = json.loads(AUTO_PROTOKOLL.read_text("utf-8"))
+        liste = json.loads(datei.read_text("utf-8"))
         liste = [int(t) for t in liste if isinstance(t, (int, float))]
     except (OSError, ValueError, TypeError):
         liste = []
@@ -769,8 +773,8 @@ def _auto_frei(jetzt_ms=None):
     if len(liste) >= AUTO_MAX_TAG:
         return False
     try:
-        AUTO_PROTOKOLL.parent.mkdir(parents=True, exist_ok=True)
-        AUTO_PROTOKOLL.write_text(json.dumps(liste + [jetzt_ms]), "utf-8")
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text(json.dumps(liste + [jetzt_ms]), "utf-8")
     except OSError:
         return False             # ohne Protokoll kein Deckel, also kein Lauf
     return True
@@ -788,9 +792,12 @@ def vielleicht_nachdenken():
             return False
         _laeuft["ja"] = True
 
+    kreis = SP.kreis()                   # der Hintergrund-Thread erbt ihn nicht
+
     def lauf():
         try:
-            p, log = denk_nach(_schon_belegt=True)
+            with SP.im_kreis(kreis):
+                p, log = denk_nach(_schon_belegt=True)
             print("Tutor: " + " · ".join(log), flush=True)
         except Exception as e:                       # nie den Dienst mitreißen
             print(f"Tutor gescheitert: {type(e).__name__}", flush=True)

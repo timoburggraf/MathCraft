@@ -33,11 +33,14 @@ Zwei Eigenschaften sind hier wichtig und werden von build/sync_test.py geprüft:
   erreicht logEvent()/syncNow() weiterhin nie.
 """
 import json
+import contextvars
 import math
 import os
 import re
 import threading
+from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 # MC_TELE hängt die Ablage woanders hin — der Test soll die echten Daten des
@@ -95,7 +98,41 @@ BOGEN_MAX = 50      # so viele Bögen je Gerät bleiben liegen, die ältesten ge
 MAX_OFFEN = 300     # so viele offene Paket-Ids je Gerät merkt sich der Dienst (D)
 
 _lock = threading.Lock()
-_cache = {"stand": None, "ereignisse": None}
+_cache = {"stand": None}            # "stand" None: beim nächsten Mal neu lesen
+_gelesen = {}                       # Kreis -> (Stand der Dateien, Ereignisse)
+
+
+# ------------------------------------------------------------------- Der Kreis
+
+class Kreis(NamedTuple):
+    """Ein Kind: eine feste Kennung und seine Geräte (siehe kinder.py)."""
+    kid: str
+    geraete: frozenset
+
+
+_kreis = contextvars.ContextVar("kreis", default=None)
+
+
+@contextmanager
+def im_kreis(kreis):
+    """Alles in diesem Block betrifft nur dieses Kind: Ereignisse, Geräte, Plan, Wünsche.
+    None heißt ohne Trennung (Aufruf von Hand, oder es gibt noch kein Kind mit Lernstand).
+    Ein neuer Thread erbt den Kreis nicht — dort ausdrücklich noch einmal setzen."""
+    merker = _kreis.set(kreis)
+    try:
+        yield
+    finally:
+        _kreis.reset(merker)
+
+
+def kreis():
+    return _kreis.get()
+
+
+def kreisdatei(pfad):
+    """Wo eine Datei des Kindes liegt: neben der früher gemeinsamen, unter kind/<Kennung>/."""
+    k = _kreis.get()
+    return pfad if k is None else pfad.parent / "kind" / k.kid / pfad.name
 
 
 # ------------------------------------------------------------------ Prüfung
@@ -227,11 +264,13 @@ def ignoriert_setzen(dev, ja):
 
 
 def geraete(alle=False):
-    """Die gezählten Geräte — mit alle=True auch die ausgeblendeten."""
+    """Die gezählten Geräte des Kreises — mit alle=True sämtliche, auch die ausgeblendeten
+    und die der anderen Kinder."""
     if not TELE.exists():
         return []
-    weg = set() if alle else ignorierte()
-    return sorted(p.stem for p in TELE.glob("*.jsonl") if p.stem not in weg)
+    weg, k = set() if alle else ignorierte(), None if alle else _kreis.get()
+    return sorted(p.stem for p in TELE.glob("*.jsonl")
+                  if p.stem not in weg and (k is None or p.stem in k.geraete))
 
 
 def schreibe(dev, ereignisse, stats, jetzt, name=""):
@@ -302,7 +341,7 @@ def schreibe(dev, ereignisse, stats, jetzt, name=""):
 
 
 def alle_ereignisse():
-    """Alle Ereignisse aller gezählten Geräte, nach Zeit sortiert.
+    """Alle Ereignisse aller gezählten Geräte des Kreises, nach Zeit sortiert.
 
     Jedes Ereignis trägt sein Gerät in "dev" — daran hängt die Aufschlüsselung
     auf der Elternseite. Ausgeblendete Geräte kommen hier gar nicht erst vor.
@@ -312,18 +351,21 @@ def alle_ereignisse():
     """
     if not TELE.exists():
         return []
-    weg = ignorierte()
-    stand = (tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size)
-                          for p in TELE.glob("*.jsonl"))), tuple(sorted(weg)))
-    if _cache["stand"] == stand:
-        return _cache["ereignisse"]
+    k = _kreis.get()
+    stand = (str(TELE), tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                          for p in TELE.glob("*.jsonl"))), tuple(geraete()))
+    if _cache["stand"] is None:
+        _gelesen.clear()
+        _cache["stand"] = True
+    da = _gelesen.get(k and k.kid)      # ein Paar, damit nie die Ereignisse eines anderen Kindes darin stehen
+    if da and da[0] == stand:
+        return da[1]
 
     out = []
     for dev in geraete():
         out.extend(ereignisse_von(dev))
     out.sort(key=lambda e: (e.get("t", 0), e.get("i", 0)))
-    _cache["stand"] = stand
-    _cache["ereignisse"] = out
+    _gelesen[k and k.kid] = (stand, out)
     return out
 
 
@@ -400,10 +442,11 @@ def offene_pakete():
 # ------------------------------------------------------------------ Wünsche
 
 def wuensche_lesen():
-    if not WUENSCHE.exists():
+    datei = kreisdatei(WUENSCHE)
+    if not datei.exists():
         return []
     try:
-        w = json.loads(WUENSCHE.read_text("utf-8"))
+        w = json.loads(datei.read_text("utf-8"))
         return w if isinstance(w, list) else []
     except (ValueError, OSError):
         return []
@@ -411,8 +454,9 @@ def wuensche_lesen():
 
 def wuensche_schreiben(liste):
     with _lock:
-        TELE.mkdir(parents=True, exist_ok=True)
-        WUENSCHE.write_text(json.dumps(liste, ensure_ascii=False, indent=1), "utf-8")
+        datei = kreisdatei(WUENSCHE)
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text(json.dumps(liste, ensure_ascii=False, indent=1), "utf-8")
 
 
 ARTEN = ("mehr", "weniger", "jetzt", "spaeter")
@@ -461,8 +505,7 @@ def wunsch_erfuellen(ziel, kennung, wunsch_zeit, jetzt):
                 w["erfuellt_am"] = jetzt
                 geaendert = True
         if geaendert:
-            TELE.mkdir(parents=True, exist_ok=True)
-            WUENSCHE.write_text(json.dumps(liste, ensure_ascii=False, indent=1), "utf-8")
+            kreisdatei(WUENSCHE).write_text(json.dumps(liste, ensure_ascii=False, indent=1), "utf-8")
 
 
 # -------------------------------------------------------------- Elternbogen

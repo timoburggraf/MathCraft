@@ -69,7 +69,6 @@ ZEIT_TAGE_MAX = 400             # Lernzeit je Gerät
 MISSION_TAGE_MAX = 800
 MISSION_BITS = 7                # drei Aufgaben je Tag
 ZEIT_ANDERE_TAGE = 3            # so viele Tage fremder Lernzeit gehen an ein Gerät zurück
-KONTO = {"block": 15, "bonus": 30, "deckel": 60}     # Minuten; dieselben Werte wie in der App
 
 
 class StandFehler(ValueError):
@@ -368,17 +367,19 @@ def _tage_zusammen(alt, neu, fn, n):
     return {k: aus[k] for k in sorted(aus)[-n:]}
 
 
+def lernsekunden(bestand, tage=100):
+    """Lernsekunden je Tag, alle Geräte zusammen, für die jüngsten Tage."""
+    summe = {}
+    for g in _obj(_obj(bestand).get("geraete")).values():
+        for tag, s in _obj(_obj(g).get("zeit")).items():
+            summe[tag] = min(TAG_SEKUNDEN, summe.get(tag, 0) + _int(s, 0, 0, TAG_SEKUNDEN))
+    return {tag: summe[tag] for tag in sorted(summe)[-tage:] if summe[tag]}
+
+
 def zeitkonto(bestand, tag):
-    """Zeitkonto eines Tages: Lernminuten aller Geräte und die verdiente
-    Zusatzzeit. geraete = Geräte, die an diesem Tag Lernzeit gemeldet haben."""
-    werte = [_int(_obj(_obj(g).get("zeit")).get(tag), 0, 0, TAG_SEKUNDEN)
-             for g in _obj(_obj(bestand).get("geraete")).values()]
-    minuten = sum(werte) // 60
-    verdient = min(KONTO["deckel"], minuten // KONTO["block"] * KONTO["bonus"])
-    voll = verdient >= KONTO["deckel"]
-    return {"tag": tag, "min": minuten, "verdient": verdient,
-            "fehlt": 0 if voll else KONTO["block"] - minuten % KONTO["block"],
-            "voll": voll, "geraete": sum(1 for s in werte if s)}
+    """Lernminuten eines Tages. 1 Minute Lernen = 1 Minute Bildschirmzeit (Regel der
+    Eltern, 28.12.2026); gespart und eingelöst wird im Bonuszeit-Konto (bildschirmzeit.py)."""
+    return {"tag": tag, "min": lernsekunden(bestand).get(tag, 0) // 60}
 
 
 def _zeit_andere(b, gid):

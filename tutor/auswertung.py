@@ -191,7 +191,8 @@ def sitzungen(ereignisse=None):
             continue
         n, c = e.get("n", 0) or 0, e.get("c", 0) or 0
         out.append({"t": e.get("t", 0), "n": n, "richtig": c, "quote": _quote(c, n),
-                    "abgebrochen": bool(e.get("z")), "anlass": e.get("q", ""),
+                    "abgebrochen": bool(e.get("z")) and e.get("z") != 2,  # 2: nach zwei Minuten Pause von allein zu
+                    "pause": e.get("z") == 2, "anlass": e.get("q", ""),
                     "ms": e.get("ms", 0)})
     return out
 
@@ -207,7 +208,7 @@ def nordstern(ereignisse=None):
     s = [x for x in sitzungen(ereignisse) if x["n"] >= KURZE_SITZUNG]
     alle = sitzungen(ereignisse)
     im_band = [x for x in s if BAND_UNTEN <= x["quote"] <= BAND_OBEN]
-    kurz = [x for x in alle if x["n"] < KURZE_SITZUNG]
+    kurz = [x for x in alle if x["n"] < KURZE_SITZUNG and not x["pause"]]
     return {
         "sitzungen": len(alle), "gewertet": len(s), "im_band": len(im_band),
         "anteil": (len(im_band) / len(s)) if s else 0.0,

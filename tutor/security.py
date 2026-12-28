@@ -22,7 +22,7 @@ DEVICE = re.compile(r"[0-9a-f]{8,32}\Z")
 NONCE = re.compile(r"[0-9a-f]{32}\Z")
 PARENT_ROUTES = {"/eltern", "/zaehlstand", "/wunsch", "/geraet", "/elternbogen", "/tutor",
                  "/tutor-jetzt", "/logout", "/device/pair-code", "/device/revoke"}
-DEVICE_ROUTES = {"/sync", "/erklaer", "/pair", "/stand"}
+DEVICE_ROUTES = {"/sync", "/erklaer", "/pair", "/stand", "/konto"}
 PUBLIC_ROUTES = {"/", "/health", "/version", "/app.apk", "/login"}
 
 

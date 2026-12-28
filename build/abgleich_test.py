@@ -411,7 +411,6 @@ pruefe_f(lambda: abgleich.antwort(alt_b)["missionen"] == {} and abgleich.antwort
 pruefe_f(lambda: lauf(alt_b, mz(TABLET, {T0: 60}, {T0: 2}))[1]["missionen"] == {T0: 2}, "alter Bestand nimmt auf")
 
 print("22 Zeitkonto an den Grenzen")
-pruefe_f(lambda: abgleich.KONTO == {"block": 15, "bonus": 30, "deckel": 60}, "Konstanten")
 
 
 def konto(*sekunden):
@@ -421,11 +420,11 @@ def konto(*sekunden):
     return abgleich.zeitkonto(b, T0)
 
 
-for sek, minuten, verdient, fehlt, voll in ((14 * 60 + 59, 14, 0, 1, False), (15 * 60, 15, 30, 15, False),
-                                            (30 * 60, 30, 60, 0, True), (90 * 60, 90, 60, 0, True)):
-    pruefe_f(lambda: konto(sek) == {"tag": T0, "min": minuten, "verdient": verdient, "fehlt": fehlt,
-                                    "voll": voll, "geraete": 1}, f"Konto bei {sek} s")
-pruefe_f(lambda: konto(450, 450)["min"] == 15 and konto(450, 450)["geraete"] == 2, "zwei Geräte zählen zusammen")
+for sek, minuten in ((14 * 60 + 59, 14), (15 * 60, 15), (240 * 60, 240)):      # keine Obergrenze am Tag
+    pruefe_f(lambda: konto(sek) == {"tag": T0, "min": minuten}, f"Konto bei {sek} s")
+pruefe_f(lambda: konto(450, 450)["min"] == 15, "zwei Geräte zählen zusammen")
+pruefe_f(lambda: abgleich.lernsekunden({"geraete": {"a": {"zeit": {T0: 70000}}, "b": {"zeit": {T0: 70000, T1: 5}}, "c": {}}})
+         == {T0: 86400, T1: 5}, "Lernsekunden je Tag, höchstens ein Tag")
 pruefe_f(lambda: konto(59, 59)["min"] == 1, "erst summieren, dann abrunden")
 pruefe_f(lambda: abgleich.zeitkonto(abgleich.leer(), T0)["min"] == 0, "leerer Bestand")
 
