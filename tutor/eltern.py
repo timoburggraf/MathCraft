@@ -11,7 +11,9 @@ Schlüssen, die die Daten nicht hergeben.
 """
 import html
 from datetime import datetime, timedelta
+from pathlib import Path
 
+import abgleich
 import auswertung as A
 import curriculum as C
 
@@ -1186,7 +1188,46 @@ def _testgeraet_hinweis():
             'Tutorplan mit.</div>')
 
 
-def seite(zusatz="", spieler=None):
+def _zeitkonto_karte(bestand, namen):
+    """Ein Spielstand: heute und die letzten sieben Tage."""
+    geraete = bestand["geraete"]
+    bekannt = sorted((d for d in geraete if namen.get(d)),
+                     key=lambda d: -geraete[d].get("zuletzt", 0))
+    name = namen[bekannt[0]] if bekannt else "Spielstand"
+    zuletzt = max((g.get("zuletzt", 0) for g in geraete.values()), default=0)
+    stempel = datetime.fromtimestamp(zuletzt / 1000).strftime("%d.%m.%Y, %H:%M Uhr") if zuletzt else "–"
+    heute = datetime.now().date()
+    tage = [abgleich.zeitkonto(bestand, (heute - timedelta(days=i)).isoformat()) for i in range(7)]
+    zeilen = "".join(
+        f'<tr><td>{datetime.fromisoformat(k["tag"]):%d.%m.}</td>'
+        f'<td class="r">{k["min"]} min</td><td class="r">{k["verdient"]} min</td></tr>' for k in tage)
+    return (f'<div class="card"><p><b>{esc(name)}</b>: heute <b>{tage[0]["min"]} Minuten</b> gelernt, '
+            f'<b>{tage[0]["verdient"]} Minuten</b> Zusatzzeit verdient. Freigeben in Family Link</p>'
+            f'<div class="scroll"><table><tr><th>Tag</th><th class="r">gelernt</th>'
+            f'<th class="r">verdient</th></tr>{zeilen}</table></div>'
+            f'<p class="muted" style="font-size:13px">Stand der letzten Meldung: {esc(stempel)}</p></div>')
+
+
+def _zeitkonto(home, stand):
+    """Zeitkonto je gemeinsamem Lernstand (<home>/stand/*.json). Ohne home
+    (Aufruf außerhalb des Dienstes) entfällt der Abschnitt."""
+    if home is None:
+        return ""
+    namen = {g["dev"]: g["name"] for g in stand if g["name"]}
+    karten = []
+    for datei in sorted((Path(home) / "stand").glob("*.json")):
+        try:
+            karten.append(_zeitkonto_karte(abgleich.stand_lesen(datei), namen))
+        except Exception:      # ein kaputter Bestand darf die Seite nicht umwerfen
+            karten.append('<div class="card"><p class="muted">Ein Spielstand ist gerade nicht lesbar.</p></div>')
+    k = abgleich.KONTO
+    erklaerung = (f'<p class="muted" style="font-size:14px">{k["block"]} Minuten Lernen = {k["bonus"]} Minuten frei, '
+                  f'höchstens {k["deckel"]} am Tag. Handy und Tablet zählen zusammen.</p>')
+    inhalt = "".join(karten) or '<div class="card"><p class="muted">Noch ist keine Lernzeit angekommen.</p></div>'
+    return f'<h2 id="zeitkonto">Zeitkonto</h2>{erklaerung}{inhalt}'
+
+
+def seite(zusatz="", spieler=None, home=None):
     """spieler: die Geräte-Id aus /eltern?spieler=... (server.py reicht sie
     unverändert durch). Sie bestimmt, wessen Ereignisse die spielerbezogenen
     Abschnitte zeigen (Elternwunsch 03.09.2026) — Elternwünsche, Tutorplan,
@@ -1236,9 +1277,9 @@ def seite(zusatz="", spieler=None):
             schickt die App den Lernstand hierher — beim Start und nach jeder Sitzung.
             In der App steht die Adresse dieses Rechners unter
             Einstellungen ▸ Lernstand für die Elternseite.</p>
-        </div>{_denkcheck(u)}{_elternbogen(dev, name)}{_motivation(u, name)}{zusatz}{_tutor(u)}{_protokoll()}{_wuensche(u)}"""
+        </div>{_zeitkonto(home, stand)}{_denkcheck(u)}{_elternbogen(dev, name)}{_motivation(u, name)}{zusatz}{_tutor(u)}{_protokoll()}{_wuensche(u)}"""
     else:
-        inhalt = (kopfzusatz + _kopf(u) + _fazit(u, name) + _denkcheck(u)
+        inhalt = (kopfzusatz + _kopf(u) + _fazit(u, name) + _zeitkonto(home, stand) + _denkcheck(u)
                   + _elternbogen(dev, name) + _motivation(u, name) + zusatz
                   + _tutor(u) + _nordstern(u["nordstern"])
                   + _auffaellig(u["fertigkeiten"]) + _verlauf(u)

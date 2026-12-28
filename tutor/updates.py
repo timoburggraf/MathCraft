@@ -35,20 +35,26 @@ def health():
 def start():
     return "MathCraft: APK unter /app.apk; private Elternseite ausschließlich über HTTPS:8792."
 
+def kanal():
+    """(Begleitzettel, APK, Dateiname, Adresse): ?geraet=tablet, sonst Handy."""
+    if request.args.get("geraet") == "tablet":
+        return (ROOT / "dist/version-tablet.json", ROOT / "dist/MathCraft-Tablet.apk",
+                "MathCraft-Tablet.apk", "/app.apk?geraet=tablet")
+    return ROOT / "dist/version.json", ROOT / "dist/MathCraft.apk", "MathCraft.apk", "/app.apk"
+
 @app.get("/version")
 def version():
-    file = ROOT / "dist/version.json"
-    apk = ROOT / "dist/MathCraft.apk"
+    file, apk, _, adresse = kanal()
     if not file.is_file() or not apk.is_file():
         return jsonify(error="Noch keine APK bereit"), 404
     info = json.loads(file.read_text())
-    info.update(size=apk.stat().st_size, apk="/app.apk")
+    info.update(size=apk.stat().st_size, apk=adresse)
     return jsonify(info)
 
 @app.get("/app.apk")
 def download():
-    apk = ROOT / "dist/MathCraft.apk"
+    _, apk, name, _ = kanal()
     if not apk.is_file():
         return jsonify(error="Noch keine APK bereit"), 404
-    return send_file(apk, as_attachment=True, download_name="MathCraft.apk",
+    return send_file(apk, as_attachment=True, download_name=name,
                      mimetype="application/vnd.android.package-archive")

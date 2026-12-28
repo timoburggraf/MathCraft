@@ -240,6 +240,23 @@ class AccessTests(unittest.TestCase):
             r = self.post("/stand", data=raw, headers=headers)
             self.assertEqual((r.status_code, r.get_json()), (409, {"error": "nicht mitgezählt"}))
 
+    def test_emulators_report_nothing(self):
+        key = self.pair()
+        meldung = {"v": 1, "dev": self.dev, "name": "Alex", "erst": True, "stand": {}}
+        for index, ua in enumerate(("Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64; wv)",
+                                    "Dalvik/2.1.0 (Linux; Android 9; Android SDK built for x86; sdk_phone)",
+                                    "Android Emulator", "Mozilla/5.0 (Linux; Android 13; emu64x)")):
+            for path in ("/stand", "/sync"):
+                raw, headers = self.signed(key, path, meldung, nonce=f"{index}{path == '/sync':d}" + "0" * 30)
+                with patch.object(speicher, "schreibe") as changed:
+                    r = self.post(path, data=raw, headers=dict(headers, **{"User-Agent": ua}))
+                    self.assertEqual(r.status_code, 403, (path, ua))
+                    changed.assert_not_called()
+        self.assertFalse((self.access.home / "stand").exists())
+        raw, headers = self.signed(key, "/stand", meldung)
+        ua = "Mozilla/5.0 (Linux; Android 14; Tablet; wv) AppleWebKit/537.36"
+        self.assertEqual(self.post("/stand", data=raw, headers=dict(headers, **{"User-Agent": ua})).status_code, 200)
+
     def test_signature_body_path_and_timestamp_binding(self):
         key = self.pair();raw, headers = self.signed(key, "/sync", {"dev": self.dev, "ev": []})
         self.assertEqual(self.post("/sync", data=raw+b" ", headers=headers).status_code, 401)

@@ -30,7 +30,7 @@ from eltern_test import HttpsDienst
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
-PORT = 8793
+PORT = T.freier_port()
 
 RESULTS = []
 

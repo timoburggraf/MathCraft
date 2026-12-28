@@ -36,7 +36,7 @@ from smoke_test import play
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
-PORT = 8798            # eigener Port, damit der echte Dienst weiterlaufen darf
+PORT = T.freier_port()            # eigener Port, damit der echte Dienst weiterlaufen darf
 
 RESULTS = []
 

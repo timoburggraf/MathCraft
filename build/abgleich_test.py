@@ -339,6 +339,96 @@ with tempfile.TemporaryDirectory(prefix="mathcraft-abgleich-test-") as tmp:
     pruefe(all(p.read_text("utf-8") == "{kaputt" for p in (home / "stand").glob("*.json")),
            "unlesbarer Bestand bleibt unverändert liegen")
 
+def pruefe_f(bed, text):
+    """Wie pruefe, aber eine Ausnahme zählt als Fehlschlag (Rot-Beleg gegen alte Fassungen)."""
+    try:
+        pruefe(bed(), text)
+    except Exception as e:  # noqa: BLE001
+        pruefe(False, f"{text} ({e!r})")
+
+
+HEUTE = dt.date.fromtimestamp(JETZT / 1000)
+T0, T1, T2, T3, MORGEN, UEBERMORGEN = ((HEUTE + dt.timedelta(days=i)).isoformat() for i in (0, -1, -2, -3, 1, 2))
+
+
+def mz(gid, zeit=None, missionen=None, **kw):
+    m = meldung(gid, **kw)
+    if zeit is not None:
+        m["zeit"] = zeit
+    if missionen is not None:
+        m["missionen"] = missionen
+    return m
+
+
+print("18 Lernzeit: Maximum je Gerät und Tag, andere Geräte zusammen, nie das eigene")
+b18, a18 = lauf(None, mz(HANDY, {T0: 600, T1: 100}))
+pruefe_f(lambda: a18["zeitAndere"] == {}, "allein: keine fremde Zeit")
+b18, a18 = lauf(b18, mz(HANDY, {T0: 500, T1: 200}))
+pruefe_f(lambda: b18["geraete"][HANDY]["zeit"] == {T0: 600, T1: 200}, "Maximum aus alt und neu")
+b18, a18 = lauf(b18, mz(TABLET, {T0: 300}))
+pruefe_f(lambda: a18["zeitAndere"] == {T1: 200, T0: 600}, "Tablet sieht nur die Zeit des Handys")
+b18, a18 = lauf(b18, mz(HANDY), mz(HANDY))
+pruefe_f(lambda: a18["zeitAndere"] == {T0: 300}, "Handy sieht nur die Zeit des Tablets")
+b18, a18 = lauf(b18, mz(TABLET2))
+pruefe_f(lambda: a18["zeitAndere"] == {T1: 200, T0: 900}, "drittes Gerät: Summe der beiden anderen")
+_, a18b = lauf(None, mz(HANDY, {T0: 1, T1: 2, T2: 3, T3: 4}), mz(TABLET))
+pruefe_f(lambda: a18b["zeitAndere"] == {T2: 3, T1: 2, T0: 1}, "nur die letzten drei Tage")
+
+print("19 Lernzeit: kaputte Werte")
+b19, a19 = lauf(None, mz(HANDY, {T0: float("inf"), T1: -5, T2: "viel", T3: None, "2026-13-40": 9,
+                                 "1972-02-30": 9, "19720101": 9, UEBERMORGEN: 9, MORGEN: 7.9, "x": 9,
+                                 "1972-01-01": 10**9, "1972-01-02": float("nan"), "1972-01-03": True}))
+pruefe_f(lambda: b19["geraete"][HANDY]["zeit"] == {"1972-01-01": 86400, MORGEN: 7},
+         "nur gültige Tage bis morgen, Sekunden 0..86400 als int")
+for kaputt_zeit in ([1], "x", 5, None):
+    pruefe_f(lambda: "zeit" not in lauf(None, mz(HANDY, kaputt_zeit))[0]["geraete"][HANDY]
+             and lauf(None, mz(HANDY, kaputt_zeit))[1]["zeitAndere"] == {}, f"zeit={kaputt_zeit!r} wird übergangen")
+alt_tage = {(HEUTE - dt.timedelta(days=i)).isoformat(): 60 for i in range(900)}
+b19c, a19c = lauf(None, mz(HANDY, alt_tage, {k: 1 for k in alt_tage}))
+pruefe_f(lambda: len(b19c["geraete"][HANDY]["zeit"]) == 400 and min(b19c["geraete"][HANDY]["zeit"])
+         == (HEUTE - dt.timedelta(days=399)).isoformat(), "höchstens die jüngsten 400 Tage Lernzeit")
+pruefe_f(lambda: len(a19c["missionen"]) == 800 and T0 in a19c["missionen"], "höchstens 800 Tage Missionen")
+
+print("20 Missionen: ODER über die Geräte")
+b20, _ = lauf(None, mz(HANDY, missionen={T0: 1, T1: 4}))
+b20, a20 = lauf(b20, mz(TABLET, missionen={T0: 2}), mz(TABLET, missionen={T0: 2}))
+pruefe_f(lambda: a20["missionen"] == {T1: 4, T0: 3}, "per ODER vereinigt")
+_, a20b = lauf(b20, mz(HANDY, missionen={T0: 8, T1: 0, T2: -1, T3: float("inf"), "2026-13-40": 3,
+                                         UEBERMORGEN: 3, MORGEN: 15}))
+pruefe_f(lambda: a20b["missionen"] == {T1: 4, T0: 3, MORGEN: 7}, "Bits & 7, 0 und Kaputtes verworfen")
+
+print("21 Alte Meldung und alter Bestand ohne die neuen Felder")
+b21, _ = lauf(None, mz(HANDY, {T0: 60}, {T0: 1}))
+b21, a21 = lauf(b21, meldung(HANDY))
+pruefe_f(lambda: b21["geraete"][HANDY]["zeit"] == {T0: 60} and a21["missionen"] == {T0: 1},
+         "eine alte Meldung löscht nichts")
+alt_b, _ = lauf(None, meldung(HANDY))
+alt_b["zentral"].pop("missionen", None)
+for g_ in alt_b["geraete"].values():
+    g_.pop("zeit", None)
+pruefe_f(lambda: abgleich.antwort(alt_b)["missionen"] == {} and abgleich.antwort(alt_b)["zeitAndere"] == {},
+         "alter Bestand: antwort() geht")
+pruefe_f(lambda: lauf(alt_b, mz(TABLET, {T0: 60}, {T0: 2}))[1]["missionen"] == {T0: 2}, "alter Bestand nimmt auf")
+
+print("22 Zeitkonto an den Grenzen")
+pruefe_f(lambda: abgleich.KONTO == {"block": 15, "bonus": 30, "deckel": 60}, "Konstanten")
+
+
+def konto(*sekunden):
+    b = None
+    for gid, s in zip((HANDY, TABLET), sekunden):
+        b, _ = lauf(b, mz(gid, {T0: s}))
+    return abgleich.zeitkonto(b, T0)
+
+
+for sek, minuten, verdient, fehlt, voll in ((14 * 60 + 59, 14, 0, 1, False), (15 * 60, 15, 30, 15, False),
+                                            (30 * 60, 30, 60, 0, True), (90 * 60, 90, 60, 0, True)):
+    pruefe_f(lambda: konto(sek) == {"tag": T0, "min": minuten, "verdient": verdient, "fehlt": fehlt,
+                                    "voll": voll, "geraete": 1}, f"Konto bei {sek} s")
+pruefe_f(lambda: konto(450, 450)["min"] == 15 and konto(450, 450)["geraete"] == 2, "zwei Geräte zählen zusammen")
+pruefe_f(lambda: konto(59, 59)["min"] == 1, "erst summieren, dann abrunden")
+pruefe_f(lambda: abgleich.zeitkonto(abgleich.leer(), T0)["min"] == 0, "leerer Bestand")
+
 print()
 print(f"{N - len(FEHLER)}/{N} Prüfungen bestanden")
 sys.exit(1 if FEHLER else 0)

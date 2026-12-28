@@ -1,62 +1,50 @@
-# Fortschritt: Gemeinsamer Lernstand Handy ↔ Tablet und Tablet-Ansicht (Fassung 1.27)
+# Fortschritt: Eigene Tablet-App, Mission, Monats-Saison und Zeitkonto (Fassung 1.28)
 
-Vorbild: Vokabel-Quest 1.19 (`~/projects/Elea_Schule/VokabelQuest/dienst/abgleich.py`, README Abschnitt
-„Gemeinsamer Lernstand“) — dort am 29.11.2026 gebaut, gegengeprüft (4 Blocker behoben) und ausgerollt.
-Stand: 2026-11-29, fortgeschrieben vom Hauptmodell
+Vorbild: Vokabel-Quest 1.20 (`src/tablet.js`, `src/tablet.css`, `StiftPlugin.java`, Commit d1af58d dort).
+Entwürfe: `entwurf/tablet/` (4 Bilder). Vorgänger: `docs/archiv/fortschritt-1.27.md`.
+Stand: 2026-12-28, fortgeschrieben vom Hauptmodell
 
 ## Zielbild
 
-Mit Timo vereinbart am 2026-11-29 („Das Zielbild ist auch in Ordnung für die Mathe“, analog Vokabel-Quest).
+Von Timo bestätigt am 2026-12-28 („Ja, die Entwürfe sehen toll aus“; Stift vorhanden, baugleich zum Vorbild-Tablet).
 
-Ergebnis: MathCraft 1.27 auf Eriks Tablet (Redmi Pad, 192.168.0.96); Eriks Lernstand wird zwischen seinem bisherigen
-Gerät (Kennung 94775add…, Spielername „Erik“) und dem Tablet über den sicheren Heim-Dienst (:8792) zusammengeführt;
-eigene, größere Tablet-Ansicht mit motivierenden Bildern.
 Fertig, wenn:
-- `build/abgleich_test.py` grün, inkl. erster Abgleich in beiden Reihenfolgen und Lernen ohne WLAN auf beiden Geräten;
-- Zwei-Geräte-Test gegen den echten Dienst (`build/sync_test.py` erweitert) grün; alle übrigen Tests grün (security_test!);
-- Foto vom Tablet zeigt Eriks Stand vom bisherigen Gerät (XP, Sterne, Serie);
-- eine auf dem Tablet gelöste Aufgabe ist danach auf dem anderen Gerät sichtbar.
-Nicht-Ziele: Tutor-/Planlogik, Elternseite (außer Anzeige des Abgleichs), Würfelfuchs-Name (bleibt strikt lokal, Z1).
-Freigabepunkte: Ausrollen nach /opt/mathcraft (root) führt Timo per `sudo`-Befehl aus der Zwischenablage aus.
+- die eigene Tablet-App auf dem Tablet des Kindes läuft und der Lernstand erhalten ist;
+- Startseite und alle Aufgaben im Querformat ohne Scrollen passen;
+- Zahlen mit dem Stift gehen und falsche nicht als richtig zählen;
+- das Zeitkonto auf Tablet und Elternseite dieselben Minuten zeigt;
+- die Handy-App weiter läuft und alle Tests grün sind.
+Nicht-Ziele: Tutor-/Planlogik, neue Aufgabenpakete, automatisches Freischalten in Family Link.
+Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl, Zwischenablage).
 
 ## Entscheidungen (Hauptmodell)
 
-- **Wer teilt sich einen Stand:** nur gekoppelte Geräte (Gerätesignatur wie /sync) mit **demselben Spielernamen**
-  (`profile.name`, getrimmt, Groß/Klein egal). Ohne Namen kein Abgleich (App zeigt Hinweis). Auf der Elternseite
-  „nicht mitzählen“-Geräte nehmen nicht teil. Ablage `MC_STATE_HOME/stand/<sha256(name)>.json`.
-- **Regeln** wie Vokabel-Quest: Fertigkeiten (skills) mit Zeitstempel `t` (neu, beim Bewerten gesetzt; alt aus
-  `d − INTERVALS[l]` zurückgerechnet) → jüngste Übung gewinnt, beim ersten Abgleich eines Geräts die höhere Stufe;
-  `h` vom Sieger, `c`/`w` Maximum. units: stars/plays max, pausiertBis/sofort max (pausiertBis ≤ jetzt+30 Tage),
-  rev vom Eintrag mit mehr plays. XP und stats packs/answers/correct/knobel/check als Eigenanteil je Gerät, summiert;
-  bestCombo max. Tagesziel Summe am selben Tag. Serie aus Lerntagen. Abzeichen vereinigt. checkBoden je Disziplin max.
-  Einstellungen (settings, goal, klasse, einstieg) zuletzt geändert gewinnt (Basis-Vergleich), Erstgerät nur mit
-  mehr Gelerntem. denkcheck.laeufe vereinigt (nach start), benutzt vereinigt. wishesDone vereinigt.
-- **Lokal bleiben:** avatar (Würfelfuchs, Z1), log, wishes, plan, typLog, spassZaehler, server, dev, denkcheck.wunsch.
-- **Härtung** wie VQ-Gegenprüfung: nur endliche Zahlen, Zeiten ≤ jetzt, Tage ≤ heute+1, Antwort der App vor
-  Übernahme vollständig prüfen, kaputte Meldung → 400, nie 500.
+- **Zwei Apps aus einem Kern:** Flavors `handy`/`tablet`, gleiche Kennung und Signatur (Update behält Lernstand und
+  Kopplung). `BUILD.geraet` wird beim Bauen gesetzt. Update-Kanal `?geraet=tablet`, Dateien `dist/MathCraft-Tablet.apk`
+  und `dist/version-tablet.json`. Alte 1.27 auf dem Tablet fragt ohne Zusatz und bekäme die Handy-App: Tablet per adb.
+- **Zeitkonto:** 15 min Lernen = 30 min frei, höchstens 60 min extra am Tag. Gezählt wird, wenn eine Aufgabe offen und
+  die App sichtbar ist und die letzte Berührung ≤ 2 min her ist. Handy und Tablet zusammen. Konstanten in App und Dienst.
+- **Transport über `/stand`** (signiert, kein neuer Zugang): `zeit` = eigene Sekunden je Tag und Gerät (Maximum je Tag),
+  Antwort `zeitAndere` = Sekunden der übrigen Geräte. `missionen` = Bits je Tag, vereinigt (ODER).
+- **Mission:** 1 Aufwärmen (Wiederholen), 2 Neues Paket, 4 Du wählst. Alle drei = ein Fundstück der Monats-Saison.
+- **Stift:** Aufgabe links, Karoblatt zum Ausprobieren (wird nie gelesen) und Antwortfeld rechts. Zwei Erkenner; weichen
+  sie voneinander ab, wird um eine deutlichere Zahl gebeten. Das Urteil „unsicher“ hängt nie von der Lösung ab.
+- **Probefassung** (`MC_PROBE=1`) spricht nie mit dem Heim-Dienst; Emulatoren dürfen nichts melden.
+- Öffentliches Repo: kein Kindername, keine Heimnetz-Adresse in neuen Zeilen; in Tests heißt das Kind „Alex“.
 
 ## Arbeitspakete
 
 | AP | Inhalt | Wer | Abnahmebefehl | Status | Nachweis |
 |---|---|---|---|---|---|
-| 1 | `tutor/abgleich.py` + Route `POST /stand` (DEVICE_ROUTES) + `build/abgleich_test.py` | umsetzer | `.venv/bin/python build/abgleich_test.py && .venv/bin/python build/security_test.py` | abgenommen | 98/98 + security 19 OK; Mutationen rot (29.11.); avatar aus Erstmeldungs-Sicherung entfernt |
-| 2 | App: Zeitstempel je Fertigkeit, `syncStand()` nach `/sync`, Übernahme mit Versatz; Tablet-Ansicht | umsetzer | `build/build.py`, `smoke_test`, `logic_test`, `sync_test` grün | abgenommen | smoke ok, logic 292, qa 43, klassen 42; Fotos gesichtet; `build/geraete_test.py` 22/22 gegen echten HTTPS-Dienst, Mutation `_hoeher`→`_juenger` rot |
-| 3 | 5 Motivationsbilder (OpenRouter, Stil `build/make_images.py`) | Hauptmodell | Übersichtsbogen gesichtet | abgenommen | `img/raw/mot1-5.png`, 0,20 $ |
-| 4 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | offen | |
-| 5 | Release 1.27, Ausrollen (Timo sudo), Tablet koppeln + installieren, Nachweis | Hauptmodell | Foto + Elternseite | offen | |
-
-## Ergebnis 29.11.2026, 12:13
-
-Dienst ausgerollt (`/opt/mathcraft/releases/v3-20261129`, Rückweg im Ausrollskript), 1.27 auf Eriks Handy (94775add) und
-Tablet (03676d8c, neu gekoppelt). Beide zeigen denselben Stand (Fotos: Level 10, 39 Sterne, 7/16 Abzeichen, 7 gemeistert,
-Weiterspielen Weltraum Stufe 4). Gegenprüfung AP-4: 2 Blocker (Denk-Check-Zwischenstand, Sterne vs. Paketfassung) behoben.
-Offen (Entscheidung Timo): „Alles löschen“ wirkt nur lokal; Gruppe hängt am Spielernamen.
+| 1 | Dienst: `zeit`/`missionen` im Abgleich, Tablet-Kanal, Zeitkonto auf der Elternseite | umsetzer | `abgleich_test`, `security_test`, `eltern_test`, `update_test` | abgenommen | abgleich 129, eltern 111, update 32, sync 49, security OK; neue Prüfungen rot gegen alten Code |
+| 2 | Bau: Flavors, `StiftPlugin`, `build.py`/`android.sh` | umsetzer | beide APKs in Probeordner | abgenommen | beide Debug-APKs; libdigitalink nur im Tablet, Querformat im Manifest |
+| 3 | App-Kern: Mission, Saison, Zeitkonto, Lernzeit | Hauptmodell | `logic_test`, `qa_test`, `klassen_test` | abgenommen | logic 292, qa 43, klassen 42, smoke 121 Pakete, geraete 22 |
+| 4 | Tablet-Oberfläche `src/tablet.js`, `src/tablet.css` + `build/tablet_test.py` | Hauptmodell | `tablet_test` | abgenommen | 86/86: 856 Pakete-Aufgaben und Denk-Check, 1280×752 und 1180×700, Fotos gesichtet |
+| 5 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | offen | |
+| 6 | Release 1.28, Ausrollen, Nachweis am Tablet | Hauptmodell + Timo | Foto, Elternseite | offen | |
 
 ## Erkenntnisse
-- Nach dem Koppeln gleicht das Tablet erst nach „Jetzt übertragen“ bzw. dem nächsten Takt ab; „Jetzt abgleichen“ direkt nach der Kopplung blieb ohne Wirkung (nicht weiter untersucht).
-
-- Flask sortiert JSON-Schlüssel: „erste Fertigkeit“ im Test war keine der doppelt geübten → Test prüfte nichts (Mutation blieb grün). Gezielte IDs prüfen.
-- Eriks Handy: Redmi Note 10 Pro, 192.168.0.79:5555 (adb gekoppelt 29.11.), MathCraft 1.26.
-
-- Xiaomi-Kindersicherung blockierte adb-Installationen (Muster) — am 29.11. auf beiden Tablets aus.
-- API-Kanal (Aktionsguthaben) bis 01.12.2026 00:00 UTC gesperrt (Ausgabenlimit) → Subagenten über das Abo.
+- Feste Testports (8796–8799) stießen mit anderen Diensten auf dem Rechner zusammen → `testhilfe.freier_port()`.
+- `smoke_test` lief in 280 s nicht durch → auf sechs Prozesse verteilt, weiter alle 121 Pakete, rund 73 s.
+- Hängt der Rechner am Kabel, erkennt `build.py` die Kabel-Adresse; der Dienst lauscht auf der WLAN-Adresse.
+  Beim Release `MC_SERVER` ausdrücklich setzen.

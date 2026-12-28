@@ -19,7 +19,7 @@ from sync_test import frei, adresse
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
-PORT = 8797
+PORT = T.freier_port()
 KEIN_DIENST = "127.0.0.1:1"
 R = []
 

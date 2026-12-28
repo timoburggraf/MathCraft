@@ -7,7 +7,11 @@ Neuladen überstehen. Jeder JS-Fehler lässt den Test durchfallen.
 
   .venv/bin/python build/smoke_test.py
 """
+import contextlib
+import io
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -171,7 +175,39 @@ def play(page, label=""):
     return seen, steps
 
 
+def teil(nr, von):
+    """Jedes `von`-te Paket ab `nr`, im eigenen Browser mit eigenem Speicher.
+    Teil 0 prüft zusätzlich Neuladen, Wiederholen, Denk-Check und Nebenansichten."""
+    puffer = io.StringIO()
+    with contextlib.redirect_stdout(puffer):
+        try:
+            gespielt, typen, fehler = lauf(nr, von)
+        except Exception as e:                      # ein Absturz ist ein Fehler, kein leerer Teil
+            gespielt, typen, fehler = 0, set(), [f"Teil {nr}: {type(e).__name__}: {str(e)[:600]}"]
+    return puffer.getvalue(), gespielt, typen, fehler
+
+
 def main():
+    von = max(1, min(6, (os.cpu_count() or 2) // 2))
+    with ProcessPoolExecutor(von) as pool:
+        teile = list(pool.map(teil, range(von), [von] * von))
+    print("".join(t[0] for t in teile), end="")
+    gespielt, typen = sum(t[1] for t in teile), set().union(*(t[2] for t in teile))
+    fehler = [f for t in teile for f in t[3]]
+    print(f"  {gespielt} Pakete durchgespielt ({von} Teile nebeneinander)")
+    print(f"  Aufgabentypen bedient: {', '.join(sorted(typen))}")
+    import json
+    soll = len(json.loads((APP.parent / "data" / "units_seed.json").read_text("utf-8"))["units"])
+    if gespielt != soll:
+        fehler.append(f"nur {gespielt} von {soll} Paketen gespielt")
+    if fehler:
+        print("\nProbleme:", *fehler, sep="\n  ")
+        return 1
+    print(f"\n✅ Alles durchgelaufen, keine JS-Fehler  (Bilder in {SHOTS})")
+    return 0
+
+
+def lauf(nr, von):
     from playwright.sync_api import sync_playwright
     SHOTS.mkdir(exist_ok=True)
     fehler = []
@@ -212,7 +248,7 @@ def main():
 
         # Jedes Paket im Grundstock einmal komplett durchspielen
         alle_typen, gespielt = set(), 0
-        for i in range(n_units):
+        for i in range(nr, n_units, von):
             page.evaluate(f"() => {{ const u = DATA.units[{i}]; startUnit(u.id); }}")
             page.wait_for_timeout(150)
             typen, steps = play(page)
@@ -223,8 +259,9 @@ def main():
             if i == 0:
                 page.screenshot(path=str(SHOTS / "03_ergebnis.png"))
 
-        print(f"  {gespielt} Pakete durchgespielt")
-        print(f"  Aufgabentypen bedient: {', '.join(sorted(alle_typen))}")
+        if nr:
+            b.close()
+            return gespielt, alle_typen, fehler
 
         # Fortschritt muss ein Neuladen überstehen
         xp = page.evaluate("() => S.profile.xp")
@@ -290,12 +327,7 @@ def main():
         page.screenshot(path=str(SHOTS / "05_stats.png"))
 
         b.close()
-
-    if fehler:
-        print("\nProbleme:", *fehler, sep="\n  ")
-        return 1
-    print(f"\n✅ Alles durchgelaufen, keine JS-Fehler  (Bilder in {SHOTS})")
-    return 0
+    return gespielt, alle_typen, fehler
 
 
 if __name__ == "__main__":

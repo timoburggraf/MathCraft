@@ -32,7 +32,7 @@ from eltern_test import HttpsDienst
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
-PORT = 8799            # eigener Port, damit der echte Dienst weiterlaufen darf
+PORT = T.freier_port()            # eigener Port, damit der echte Dienst weiterlaufen darf
 
 RESULTS = []
 

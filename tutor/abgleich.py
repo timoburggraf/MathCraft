@@ -25,6 +25,9 @@ darf verloren gehen — auch nicht, wenn auf beiden ohne WLAN gelernt wurde.
   checkBoden         je Disziplin der höhere Boden
   Denk-Check         Läufe vereinigt (nach start), benutzte Aufgaben vereinigt
   Einstellungen      die zuletzt an einem Gerät geänderte Fassung
+  Lernzeit           je Gerät und Tag der größte gemeldete Wert ("zeit",
+                     Sekunden); das Zeitkonto zählt alle Geräte zusammen
+  Missionen          Bits je Tag, per ODER vereinigt
 
 Bewusst nicht dabei und nie angenommen: der Würfelfuchs-Name (avatar, bleibt
 strikt lokal, Z1) — dieses Modul kennt kein solches Feld.
@@ -60,6 +63,13 @@ MAX_ID = 80                     # längere Schlüssel (Fertigkeit, Paket) werden
 TAG_MS = 86_400_000
 DEV_RE = re.compile(r"[0-9a-f]{8,32}\Z")
 MAX_SICHERUNG_ERST = 30
+TAG_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+TAG_SEKUNDEN = 86_400
+ZEIT_TAGE_MAX = 400             # Lernzeit je Gerät
+MISSION_TAGE_MAX = 800
+MISSION_BITS = 7                # drei Aufgaben je Tag
+ZEIT_ANDERE_TAGE = 3            # so viele Tage fremder Lernzeit gehen an ein Gerät zurück
+KONTO = {"block": 15, "bonus": 30, "deckel": 60}     # Minuten; dieselben Werte wie in der App
 
 
 class StandFehler(ValueError):
@@ -130,7 +140,7 @@ def leer():
 def _zentral_leer():
     return {"skills": {}, "units": {}, "badges": [], "lastUnitId": "", "aktiv": 0,
             "einst": None, "einst_zeit": 0, "checkBoden": {}, "bestCombo": 0,
-            "denkcheck": {"laeufe": [], "benutzt": []}, "wishesDone": []}
+            "denkcheck": {"laeufe": [], "benutzt": []}, "wishesDone": [], "missionen": {}}
 
 
 # ------------------------------------------------------------ einzelne Teile
@@ -328,6 +338,55 @@ def _boden(alt, neu):
     return aus
 
 
+def _je_tag(v, jetzt_ms, wert):
+    """{"JJJJ-MM-TT": Zahl} aus einer Meldung: nur echte Kalendertage bis
+    morgen und nur Werte, die nach dem Prüfen nicht 0 sind."""
+    bis = (dt.date.fromtimestamp(jetzt_ms / 1000) + dt.timedelta(days=1)).isoformat()
+    aus = {}
+    for k, roh in _obj(v).items():
+        if not (isinstance(k, str) and TAG_RE.match(k)) or k > bis:
+            continue
+        try:
+            dt.date.fromisoformat(k)
+        except ValueError:
+            continue
+        x = wert(roh)
+        if x:
+            aus[k] = x
+    return aus
+
+
+def _tage_zusammen(alt, neu, fn, n):
+    """Je Tag fn(alt, neu); behalten werden die jüngsten n Tage."""
+    aus = dict(_obj(alt))
+    for k, x in neu.items():
+        aus[k] = fn(aus.get(k, 0), x)
+    return {k: aus[k] for k in sorted(aus)[-n:]}
+
+
+def zeitkonto(bestand, tag):
+    """Zeitkonto eines Tages: Lernminuten aller Geräte und die verdiente
+    Zusatzzeit. geraete = Geräte, die an diesem Tag Lernzeit gemeldet haben."""
+    werte = [_int(_obj(_obj(g).get("zeit")).get(tag), 0, 0, TAG_SEKUNDEN)
+             for g in _obj(_obj(bestand).get("geraete")).values()]
+    minuten = sum(werte) // 60
+    verdient = min(KONTO["deckel"], minuten // KONTO["block"] * KONTO["bonus"])
+    voll = verdient >= KONTO["deckel"]
+    return {"tag": tag, "min": minuten, "verdient": verdient,
+            "fehlt": 0 if voll else KONTO["block"] - minuten % KONTO["block"],
+            "voll": voll, "geraete": sum(1 for s in werte if s)}
+
+
+def _zeit_andere(b, gid):
+    """Lernzeit der übrigen Geräte, für die jüngsten Tage, die bei ihnen vorkommen."""
+    summe = {}
+    for k, g in b["geraete"].items():
+        if k != gid:
+            for tag, s in _obj(g.get("zeit")).items():
+                summe[tag] = summe.get(tag, 0) + s
+    return {tag: summe[tag] for tag in sorted(summe)[-ZEIT_ANDERE_TAGE:]}
+
+
 # ------------------------------------------------------------ Zusammenführen
 
 def aufnehmen(bestand, m, jetzt_ms):
@@ -372,6 +431,8 @@ def aufnehmen(bestand, m, jetzt_ms):
                       "benutzt": _benutzt(z["denkcheck"]["benutzt"], dc.get("benutzt"))}
     z["wishesDone"] = _wishes(z["wishesDone"], stand.get("wishesDone"), jetzt_ms)
     z["bestCombo"] = max(z["bestCombo"], _int(stand.get("bestCombo")))
+    missionen = _je_tag(m.get("missionen"), jetzt_ms, lambda v: _int(v) & MISSION_BITS)
+    z["missionen"] = _tage_zusammen(z.get("missionen"), missionen, lambda x, y: x | y, MISSION_TAGE_MAX)
 
     # --- Einstellungen: zuletzt geändert gewinnt. Ein Gerät, das noch nie
     # abgeglichen hat, bringt nur dann seine Einstellungen mit, wenn es mehr
@@ -393,6 +454,9 @@ def aufnehmen(bestand, m, jetzt_ms):
         g["heute"] = {"tag": tag, "n": n}
     elif tag == g["heute"]["tag"]:
         g["heute"]["n"] = max(g["heute"]["n"], n)
+    zeit = _je_tag(m.get("zeit"), jetzt_ms, lambda v: _int(v, 0, 0, TAG_SEKUNDEN))
+    if zeit:
+        g["zeit"] = _tage_zusammen(g.get("zeit"), zeit, max, ZEIT_TAGE_MAX)
     g["zuletzt"] = jetzt_ms
     g["fassung"] = str(_obj(m.get("fassung")).get("name") or "")[:20]
 
@@ -409,10 +473,10 @@ def aufnehmen(bestand, m, jetzt_ms):
             z[k] = _deckeln(z[k], n)
     b["zentral"] = z
     b["rev"] = _int(b.get("rev")) + 1
-    return b, antwort(b, erstmals_hier)
+    return b, antwort(b, erstmals_hier, gid)
 
 
-def antwort(b, erstmals_hier=False):
+def antwort(b, erstmals_hier=False, gid=None):
     z = b["zentral"]
     summe = {k: min(SUMME_MAX, sum(_zahl(g["eigen"].get(k)) for g in b["geraete"].values())) for k in ZAEHLER}
     heute_tag = max((g["heute"]["tag"] for g in b["geraete"].values()), default=0)
@@ -425,6 +489,8 @@ def antwort(b, erstmals_hier=False):
         "einst": z["einst"],
         "denkcheck": {"laeufe": z["denkcheck"]["laeufe"], "benutzt": z["denkcheck"]["benutzt"]},
         "wishesDone": z["wishesDone"],
+        "missionen": z.get("missionen", {}),
+        "zeitAndere": _zeit_andere(b, gid),
         "profile": {
             "xp": summe["xp"], "badges": z["badges"], "lastUnitId": z["lastUnitId"],
             "lastDay": letzter, "streak": serie,

@@ -14,6 +14,7 @@ import tempfile
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testhilfe as T
@@ -22,7 +23,7 @@ from eltern_test import HttpsDienst
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
 DIST = ROOT / "dist"
-PORT = 8799            # eigener Port, damit ein echter Dienst nebenher laufen darf
+PORT = T.freier_port()            # eigener Port, damit ein echter Dienst nebenher laufen darf
 
 RESULTS = []
 
@@ -43,6 +44,51 @@ def frei(port):
         return False
     finally:
         s.close()
+
+
+def tablet_kanal():
+    """?geraet=tablet in beiden Diensten — mit Wegwerf-Dateien, dist/ bleibt unberührt."""
+    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "tutor"))
+    import server
+    import updates
+
+    with tempfile.TemporaryDirectory(prefix="mathcraft_kanal_") as tmp:
+        d = Path(tmp) / "dist"
+        d.mkdir()
+        (d / "version.json").write_text(json.dumps({"versionCode": 1, "versionName": "h"}), "utf-8")
+        (d / "MathCraft.apk").write_bytes(b"HANDY")
+        app = server.build_app({"TESTING": True, "MC_STATE_HOME": str(Path(tmp) / "privat"),
+                                "MATHCRAFT_PARENT_PASSWORD": "synthetic-parent-password-only-tests",
+                                "MATHCRAFT_SESSION_KEY": "synthetic-session-signing-key-only-tests",
+                                "MATHCRAFT_DEVICE_KEY": "synthetic-device-root-key-only-tests"})
+        with patch.multiple(server, VERSION=d / "version.json", APK=d / "MathCraft.apk",
+                            VERSION_TABLET=d / "version-tablet.json", APK_TABLET=d / "MathCraft-Tablet.apk"), \
+             patch.object(updates, "ROOT", Path(tmp)):
+            for dienst, c in (("Privater Dienst", app.test_client()), ("Update-Dienst", updates.app.test_client())):
+                (d / "version-tablet.json").unlink(missing_ok=True)
+                (d / "MathCraft-Tablet.apk").unlink(missing_ok=True)
+                a, b = c.get("/version?geraet=tablet"), c.get("/app.apk?geraet=tablet")
+                add(f"{dienst}: ohne Tablet-Datei 404, nie die Handy-APK",
+                    a.status_code == 404 and b.status_code == 404 and b.data != b"HANDY",
+                    f"{a.status_code}/{b.status_code}")
+                (d / "version-tablet.json").write_text(json.dumps({"versionCode": 2, "versionName": "t"}), "utf-8")
+                (d / "MathCraft-Tablet.apk").write_bytes(b"TABLET-APK")
+                info = c.get("/version?geraet=tablet").get_json()
+                add(f"{dienst}: Tablet bekommt seine Fassung",
+                    info == {"versionCode": 2, "versionName": "t", "size": 10, "apk": "/app.apk?geraet=tablet"},
+                    str(info))
+                r = c.get(info["apk"])
+                add(f"{dienst}: Tablet-APK unter eigenem Namen",
+                    r.data == b"TABLET-APK" and "MathCraft-Tablet.apk" in r.headers.get("Content-Disposition", ""))
+                r.close()
+                for zusatz in ("", "?geraet=handy", "?geraet=quatsch"):
+                    info = c.get("/version" + zusatz).get_json()
+                    r = c.get("/app.apk" + zusatz)
+                    add(f"{dienst}: {zusatz or 'ohne Angabe'} bleibt das Handy",
+                        info["versionCode"] == 1 and info["apk"] == "/app.apk" and r.data == b"HANDY"
+                        and "MathCraft.apk" in r.headers.get("Content-Disposition", ""))
+                    r.close()
 
 
 def main():
@@ -75,6 +121,7 @@ def main():
     dienst = HttpsDienst(PORT, tele)
 
     try:
+        tablet_kanal()
         add("Dienst startet", dienst.start())
 
         # Der WebView läuft unter https://localhost und der Dienst spricht

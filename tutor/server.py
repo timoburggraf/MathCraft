@@ -27,6 +27,11 @@ import speicher as SP
 DIST = ROOT / "dist"
 APK = DIST / "MathCraft.apk"
 VERSION = DIST / "version.json"
+APK_TABLET = DIST / "MathCraft-Tablet.apk"
+VERSION_TABLET = DIST / "version-tablet.json"
+# Emulatoren dürfen Updates holen, aber nichts melden: Ein Testlauf soll seinen
+# erfundenen Stand nie in den echten mischen.
+_EMULATOR_RE = re.compile(r"sdk_g?phone|Emulator|emu64")
 
 # A: vorproduzierte Vorlese-Stimmen, siehe build/tts_erzeugen.py. Die Kennung
 # ist ein 8-stelliger Hex-crc32 über den vorgelesenen Text (dort audio_id(),
@@ -51,13 +56,22 @@ def lan_ip():
         s.close()
 
 
-def version_info():
+def kanal(geraet):
+    """(Begleitzettel, APK, Dateiname) je Gerät. Alles außer "tablet" ist das
+    Handy — so fragen auch alte Fassungen."""
+    if geraet == "tablet":
+        return VERSION_TABLET, APK_TABLET, "MathCraft-Tablet.apk"
+    return VERSION, APK, "MathCraft.apk"
+
+
+def version_info(geraet=None):
     """Was gerade zum Herunterladen bereitsteht."""
-    if not VERSION.exists() or not APK.exists():
+    zettel, datei, _ = kanal(geraet)
+    if not zettel.exists() or not datei.exists():
         return None
-    info = json.loads(VERSION.read_text("utf-8"))
-    info["size"] = APK.stat().st_size
-    info["apk"] = "/app.apk"
+    info = json.loads(zettel.read_text("utf-8"))
+    info["size"] = datei.stat().st_size
+    info["apk"] = "/app.apk" + ("?geraet=tablet" if geraet == "tablet" else "")
     return info
 
 
@@ -160,6 +174,9 @@ def build_app(security_config=None):
         result, status = access.pair(data)
         return jsonify(result or {"error": "Verbindungs-Code abgelehnt"}), status
 
+    def vom_emulator():
+        return bool(_EMULATOR_RE.search(request.headers.get("User-Agent", "")))
+
     @app.get("/health")
     def health():
         return jsonify(ok=True, dienst="mathcraft")
@@ -171,6 +188,8 @@ def build_app(security_config=None):
         Der Rumpf wird nach Prüfung der gerätespezifischen Signatur gelesen.
         CORS-Vorabfragen erlauben ausschließlich die freigegebenen App-Herkünfte.
         """
+        if vom_emulator():
+            return jsonify(error="Emulatoren melden nichts"), 403
         roh = request.get_data(cache=False)
         if len(roh) > MAX_BODY:
             return jsonify(error="Ladung zu groß"), 413
@@ -230,6 +249,8 @@ def build_app(security_config=None):
         Ein avatar-Feld wird weder gelesen noch zurückgegeben (Z1).
         """
         import abgleich
+        if vom_emulator():
+            return jsonify(error="Emulatoren melden nichts"), 403
         roh = request.get_data(cache=False)
         if len(roh) > MAX_BODY:
             return jsonify(error="Ladung zu groß"), 413
@@ -318,7 +339,7 @@ def build_app(security_config=None):
     @app.get("/eltern")
     def eltern():
         import eltern as E
-        page = E.seite(spieler=request.args.get("spieler"))
+        page = E.seite(spieler=request.args.get("spieler"), home=access.home)
         token = html.escape(g.parent_session["csrf"], quote=True)
         page = re.sub(r'(<form\b[^>]*method="post"[^>]*>)',
                       lambda m: m.group(1) + f'<input type="hidden" name="csrf" value="{token}">', page)
@@ -406,7 +427,7 @@ def build_app(security_config=None):
 
     @app.get("/version")
     def version():
-        info = version_info()
+        info = version_info(request.args.get("geraet"))
         if not info:
             return jsonify(error="noch keine APK gebaut"), 404
         return jsonify(info)
@@ -435,11 +456,12 @@ def build_app(security_config=None):
 
     @app.get("/app.apk")
     def apk():
-        if not APK.exists():
+        _, datei, name = kanal(request.args.get("geraet"))
+        if not datei.exists():
             return jsonify(error="keine APK vorhanden"), 404
         # as_attachment sorgt dafür, dass Android die Datei herunterlädt und
         # anschließend zum Installieren anbietet, statt sie anzuzeigen.
-        return send_file(APK, as_attachment=True, download_name="MathCraft.apk",
+        return send_file(datei, as_attachment=True, download_name=name,
                          mimetype="application/vnd.android.package-archive")
 
     @app.get("/")

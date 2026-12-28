@@ -424,54 +424,12 @@ input.srv::placeholder{color:rgba(255,255,255,.22)}
   .rob-cell{width:38px;height:38px;font-size:17px}
   .rob-fig{width:20px;height:20px}
 }
-/* ---------------------------------------------------------------- Tablet
-   Ab 600 px kurzer Bildschirmseite (Tablet, Notebook) gibt es mehr Platz:
-   breitere Seite, größere Schrift, im Querformat zwei Spalten mit einer
-   Motivationsspalte (Bild und Satz des Tages, nächstes Level und Abzeichen,
-   aktuelle Welt). Beim Üben größere Aufgabenkarten und Knöpfe. Das Handy
-   (TABLET false) bleibt unverändert. */
-body.tablet{font-size:19px}
-body.tablet .app{max-width:1200px;padding:0 28px 70px}
-body.tablet .hero{margin:0 -28px 20px;height:330px}
-body.tablet h1{font-size:38px}
-body.tablet .btn{padding:17px 22px;font-size:18px}
-.tcols>*{min-width:0}
-.tside{display:grid;gap:14px;margin-top:14px;align-content:start}
-@media (min-width:1000px){
-  body.tablet .tcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}
-  body.tablet .tside{margin-top:0;position:sticky;top:16px}
-}
-.motiv{position:relative;overflow:hidden;border-radius:var(--r);border:1px solid var(--line);min-height:250px;
-       display:flex;align-items:flex-end}
-.motiv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.motiv::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(8,6,22,.88))}
-.motiv .on{position:relative;z-index:1;padding:18px 20px}
-.motiv .zitat{font-size:25px;font-weight:800;line-height:1.2;text-shadow:0 2px 14px rgba(0,0,0,.7)}
-.kapitel{position:relative;overflow:hidden;padding:0}
-.kapitel img{width:100%;height:150px;object-fit:cover;display:block;opacity:.85}
-.kapitel .in{padding:14px 18px 16px}
-.ziel{display:flex;gap:14px;align-items:center}
-.ziel .e{font-size:34px;width:52px;text-align:center;flex:none}
-body.tablet .stop{margin:0 -28px;padding-left:28px;padding-right:28px}
-body.tablet.insession .app{max-width:980px;padding-top:6px}
-body.tablet.insession .roundlbl{margin-top:2vh}
-body.tablet .q{padding:34px 30px 26px}
-body.tablet .q .word{font-size:34px}
-body.tablet .q .word.sm{font-size:26px}
-body.tablet .q .big{font-size:58px}
-body.tablet .q .sub{font-size:19px}
-body.tablet .opt{padding:20px 22px;font-size:21px}
-body.tablet .chip{padding:16px 24px;font-size:26px;min-width:76px}
-body.tablet .pcard{padding:18px 14px;font-size:19px;min-height:68px}
-body.tablet .pad button{min-height:68px;font-size:30px}
-body.tablet .disp{font-size:44px;min-height:76px}
-body.tablet .story{font-size:19px}
-body.tablet .fb{font-size:20px;padding:18px 20px}
-body.tablet .fb .sol{font-size:19px}
-body.tablet .tip,body.tablet .info{font-size:18.5px}
-@media (min-width:1000px){ body.tablet .opts{grid-template-columns:1fr 1fr} }
-body.tablet.insession::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:var(--tbild, none) center/cover no-repeat;opacity:.08}
+/* Fundstücke der Monats-Saison */
+.fund{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.fund span{display:grid;justify-items:center;font-size:12.5px;text-align:center;color:var(--dim)}
+.fund i{font-style:normal;font-size:27px;line-height:1.45}
+.fund .zu{opacity:.35}
+/*__TABLET_CSS__*/
 </style>
 </head>
 <body>
@@ -589,6 +547,7 @@ const DC_N = 4;                    // Aufgaben je Dimension
 const DC_MIN = 2, DC_MAX = 8;      // Stufen des Treppenverfahrens
 const DC_LAEUFE_MAX = 10;
 const DC_BENUTZT_MAX = 600;
+const TAG_RE = /^\d{4}-\d\d-\d\d$/;     // Kalendertag, siehe tagKey()
 
 const freshState = () => ({
   v:1,
@@ -636,6 +595,12 @@ const freshState = () => ({
   // der Karte mit "Nur hier spielen" ausgesucht hat — {art:"welt"|"disziplin",
   // id}. fokusAn schaltet zwischen "nur dort" und "alle Welten" um, ohne die
   // Wahl zu vergessen. Siehe fokusUnits() und waehleUnit().
+  // Missionen: "2026-12-28" -> erledigte Schritte als Bits (1 Aufwärmen, 2 neues
+  // Paket, 4 selbst gewählt). Siehe mission().
+  missionen:{},
+  // Lernzeit für das Zeitkonto. tage: Sekunden je Kalendertag auf DIESEM Gerät;
+  // andere: dasselbe von den übrigen Geräten, vom Rechner gemeldet.
+  zeit:{tage:{}, andere:{}},
   settings:{sound:true, speech:true, modus:"v2", begleiter:true, stimme:"system",
             fokus:null, fokusAn:false},
   // D5: der Würfelfuchs. Der Name ist ein Freitext des Kindes und bleibt
@@ -846,6 +811,11 @@ function ausRoh(raw){
       }
     }
     if(isObj(raw.denkcheck)) s.denkcheck = saeubereDenkcheck(raw.denkcheck);
+    if(isObj(raw.missionen)) for(const [k, x] of Object.entries(raw.missionen))
+      if(TAG_RE.test(k) && (num(x, 0) & 7)) s.missionen[k] = num(x, 0) & 7;
+    if(isObj(raw.zeit)) for(const teil of ["tage", "andere"])
+      if(isObj(raw.zeit[teil])) for(const [k, x] of Object.entries(raw.zeit[teil]))
+        if(TAG_RE.test(k) && num(x, 0) > 0) s.zeit[teil][k] = Math.min(86400, Math.round(x));
     if(isObj(raw.sync)){
       const y = raw.sync, v = isObj(y.versatz) ? y.versatz : {};
       for(const k of Object.keys(s.sync.versatz)) s.sync.versatz[k] = num(v[k], 0);
@@ -892,8 +862,95 @@ const NOSTATE = Object.freeze({l:0, d:0, c:0, w:0, h:Object.freeze([])});
 const stRead = id => S.skills[id] || NOSTATE;
 const masteredCount = s => Object.values(s.skills).filter(x => x.l >= MAX_L).length;
 const totalStars = s => Object.values(s.units).reduce((a,p) => a + (p.stars||0), 0);
-const levelOf = xp => Math.min(10, 1 + Math.floor(xp/XP_PER_LEVEL));
-const levelTitle = xp => TITLES[levelOf(xp)-1];
+/* Bis Level 10 alle 220 XP. Danach geht es weiter, in Schritten von 1000 XP:
+   Wer dranbleibt, soll immer wieder etwas vor sich haben. */
+const XP_LEGENDE = 9*XP_PER_LEVEL, XP_PRO_LEGENDE = 1000;
+const levelOf = xp => xp < XP_LEGENDE ? 1 + Math.floor(xp/XP_PER_LEVEL)
+                                      : 10 + Math.floor((xp - XP_LEGENDE)/XP_PRO_LEGENDE);
+const levelTitle = xp => { const lv = levelOf(xp), stern = Math.floor(lv/10);
+  return TITLES[Math.min(10, lv)-1] + (stern > 1 ? " ★" + stern : ""); };
+const levelTeil = xp => xp < XP_LEGENDE ? {ist:xp % XP_PER_LEVEL, von:XP_PER_LEVEL}
+                                        : {ist:(xp - XP_LEGENDE) % XP_PRO_LEGENDE, von:XP_PRO_LEGENDE};
+
+const tagKey = ms => {
+  const d = new Date(ms);
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+};
+
+/* ============================================================== Zeitkonto
+   Regel der Eltern (28.12.2026): 15 Minuten Lernen bringen 30 Minuten
+   Bildschirmzeit, höchstens 60 Minuten extra am Tag. Gezählt wird die echte
+   Lernzeit auf allen Geräten. Dieselben Zahlen stehen in tutor/abgleich.py. */
+const KONTO = {block:15, bonus:30, deckel:60};
+function konto(){
+  const tag = tagKey(Date.now());
+  const min = Math.floor(((S.zeit.tage[tag] || 0) + (S.zeit.andere[tag] || 0)) / 60);
+  const verdient = Math.min(KONTO.deckel, Math.floor(min/KONTO.block)*KONTO.bonus);
+  return {min, verdient, voll:verdient >= KONTO.deckel, imBlock:min % KONTO.block,
+          fehlt:KONTO.block - min % KONTO.block, offen:KONTO.deckel - verdient};
+}
+const minuten = n => n + (n === 1 ? " Minute" : " Minuten");
+
+/* ================================================================ Mission
+   Jeden Tag drei Schritte: aufwärmen, ein neues Paket, eins selbst aussuchen.
+   Wer alle drei schafft, findet ein Fundstück der laufenden Saison. Jeder Monat
+   ist eine neue Saison mit zwölf neuen Fundstücken — so fängt die Belohnung
+   immer wieder von vorn an, und das Album bleibt. Belohnt wird das Dranbleiben,
+   die Sterne messen das Können. */
+const M_WARM = 1, M_NEU = 2, M_WAHL = 4, M_ALLES = 7, SAISON_STUECKE = 12, WARM_SIZE = 6;
+const SAISONS = [
+  ["Im Weltraum", "🚀 Rakete,🪐 Ringplanet,👽 Alien,🌙 Mond,🛰️ Satellit,🧑‍🚀 Astronaut,☄️ Komet,🔭 Teleskop,🌍 Erde,⭐ Stern,🛸 Ufo,🌌 Milchstraße"],
+  ["In der Ritterburg", "🏰 Burg,🛡️ Schild,⚔️ Schwerter,🐉 Drache,👑 Krone,🗝️ Schlüssel,🏹 Bogen,🐎 Pferd,📜 Schriftrolle,🪙 Goldmünze,🚩 Fahne,🕯️ Kerze"],
+  ["Bei den Dinos", "🦖 T-Rex,🦕 Langhals,🥚 Dino-Ei,🦴 Knochen,🌋 Vulkan,🌿 Farn,🐾 Fußspur,🪨 Stein,🦎 Echse,🐊 Krokodil,🪲 Käfer,🦷 Zahn"],
+  ["Im Dschungel", "🐒 Affe,🦜 Papagei,🐍 Schlange,🐆 Leopard,🦋 Schmetterling,🌴 Palme,🍌 Banane,🐸 Frosch,🦥 Faultier,🕷️ Spinne,🥥 Kokosnuss,🗺️ Karte"],
+  ["Auf dem Fußballplatz", "⚽ Ball,🥅 Tor,👟 Schuh,🧤 Handschuh,🏟️ Stadion,🏆 Pokal,🥇 Medaille,📣 Megafon,🟨 Gelbe Karte,🎽 Trikot,⏱️ Stoppuhr,🚩 Eckfahne"],
+  ["Unter Wasser", "🐬 Delfin,🦈 Hai,🐙 Krake,🐢 Schildkröte,🐡 Kugelfisch,🦀 Krebs,🐚 Muschel,🪸 Koralle,🤿 Taucherbrille,⚓ Anker,🐳 Wal,🪼 Qualle"],
+  ["Auf der Pirateninsel", "🏴‍☠️ Flagge,💰 Schatz,🧭 Kompass,⛵ Segelboot,🏝️ Insel,💎 Diamant,🪝 Haken,🔭 Fernrohr,🦜 Papagei,🗺️ Schatzkarte,🛶 Kanu,🗝️ Schlüssel"],
+  ["Im Zeltlager", "🏕️ Zelt,🔥 Lagerfeuer,🔦 Taschenlampe,🎒 Rucksack,🥾 Stiefel,🦉 Eule,🌲 Tanne,🧭 Kompass,🍓 Erdbeere,🦔 Igel,🪵 Holz,🌠 Sternschnuppe"],
+  ["Im Roboterlabor", "🤖 Roboter,⚙️ Zahnrad,🔋 Batterie,🔧 Schlüssel,🔩 Schraube,🧲 Magnet,💡 Lampe,🔌 Stecker,🕹️ Steuerknüppel,🧪 Reagenzglas,🔬 Mikroskop,📡 Antenne"],
+  ["Im Gruselschloss", "🎃 Kürbis,👻 Gespenst,🦇 Fledermaus,🕸️ Spinnennetz,🧙 Zauberer,🔮 Kristallkugel,🧪 Zaubertrank,🌕 Vollmond,🐈‍⬛ Katze,🗝️ Schlüssel,🦉 Eule,🍬 Bonbon"],
+  ["Auf der Rennstrecke", "🏎️ Rennwagen,🏁 Zielflagge,🛞 Reifen,🏆 Pokal,⛽ Tankstelle,🚦 Ampel,🪖 Helm,🏍️ Motorrad,🔧 Werkzeug,⏱️ Stoppuhr,🥇 Medaille,🚧 Absperrung"],
+  ["Im Winterland", "⛄ Schneemann,🎁 Geschenk,🎄 Tannenbaum,🛷 Schlitten,⛸️ Schlittschuh,🧊 Eiswürfel,❄️ Schneeflocke,🧣 Schal,🔔 Glocke,🍪 Keks,🦌 Hirsch,🧤 Handschuhe"],
+].map(([name, l]) => ({name, stuecke:l.split(",").map(x => { const i = x.indexOf(" "); return {e:x.slice(0, i), n:x.slice(i+1)}; })}));
+const MONATE = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+
+/* monat: "2026-12", ohne Angabe der laufende */
+function saison(monat){
+  const m = monat || tagKey(Date.now()).slice(0, 7), nr = +m.slice(5, 7) - 1;
+  const tage = Object.keys(S.missionen).filter(k => k.startsWith(m) && S.missionen[k] === M_ALLES).length;
+  return {monat:m, titel:MONATE[nr], ...SAISONS[nr], tage, zahl:Math.min(SAISON_STUECKE, tage)};
+}
+const saisonMonate = () => [...new Set(Object.keys(S.missionen).filter(k => S.missionen[k] === M_ALLES)
+  .map(k => k.slice(0, 7)))].filter(m => SAISONS[+m.slice(5, 7) - 1]).sort().reverse();
+
+const kurzTitel = u => u.title.split(" · ")[0];
+/* Gibt es nichts aufzuwärmen (allererster Tag), fällt der Schritt weg. */
+function mission(){
+  const bits = S.missionen[tagKey(Date.now())] || 0, warm = Math.min(WARM_SIZE, warmPool().length);
+  const schritte = [
+    {bit:M_WARM, titel:"Aufwärmen", text:warm ? warm + " Aufgaben" : "heute nichts zu tun", fertigText:"geschafft",
+     geht:warm > 0, los:"startWarm()", knopf:"▶ Los geht’s"},
+    {bit:M_NEU, titel:"Neues Paket", text:kurzTitel(nextUnit()), fertigText:"geschafft",
+     geht:true, los:"startNext()", knopf:"▶ Weiter mit dem Paket"},
+    {bit:M_WAHL, titel:"Du wählst", text:"Such dir was aus", fertigText:"geschafft",
+     geht:true, los:TABLET ? "go('ueben')" : "go('map')", knopf:"▶ Such dir was aus"},
+  ].map(x => ({...x, fertig:!!(bits & x.bit) || bits === M_ALLES}));
+  return {bits, schritte, naechster:schritte.find(x => !x.fertig && x.geht) || null, fertig:bits === M_ALLES};
+}
+/* Nach einer Runde: Schritt abhaken. Ein weiteres Paket zählt für den Schritt,
+   der noch offen ist. Liefert das Fundstück, wenn damit die Mission des Tages
+   voll ist — höchstens eines am Tag. */
+function missionSchritt(bit){
+  const tag = tagKey(Date.now()), vorher = S.missionen[tag] || 0;
+  if(vorher === M_ALLES) return null;
+  if(vorher & bit && bit !== M_WARM) bit = M_NEU + M_WAHL - bit;
+  S.missionen[tag] = vorher | bit;
+  if(mission().naechster) return null;
+  S.missionen[tag] = M_ALLES;
+  addXP(100);
+  const s = saison();
+  return s.tage <= SAISON_STUECKE ? s.stuecke[s.tage - 1] : {e:"🌟", n:"Bonus-Stern"};
+}
 
 /* Höchste Stufe, auf der schon etwas sitzt – Maßstab für den Fortschritt. */
 function topStage(s){
@@ -924,7 +981,7 @@ function addXP(n){
   const before = levelOf(S.profile.xp);
   S.profile.xp += n;
   const now = levelOf(S.profile.xp);
-  if(now > before){ sfx("level"); setTimeout(() => toast("Level " + now + " · " + TITLES[now-1]), 400); }
+  if(now > before){ sfx("level"); setTimeout(() => toast("Level " + now + " · " + levelTitle(S.profile.xp)), 400); }
 }
 function checkBadges(){
   BADGES.forEach((b, i) => {
@@ -1000,9 +1057,9 @@ function toast(m){
    Leseaufgabe. Läuft nativ über Android, im Browser über die Web-Schnittstelle. */
 const CAP = window.Capacitor;
 const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
-/* Tablet (oder großer Bildschirm): an der kurzen Bildschirmseite erkannt, damit
-   das Drehen ins Hochformat nicht ins Handy-Layout zurückfällt. */
-const TABLET = Math.min(screen.width || innerWidth, screen.height || innerHeight) >= 600;
+/* Zwei Apps aus einem Kern: Die Tablet-Fassung bringt eigene Ansichten mit
+   (src/tablet.js, src/tablet.css) und wird beim Bauen festgelegt, nicht geraten. */
+const TABLET = BUILD.geraet === "tablet";
 document.body.classList.toggle("tablet", TABLET);
 const NTTS = NATIVE && CAP.Plugins && CAP.Plugins.TextToSpeech || null;
 const WEB_TTS = window.speechSynthesis;
@@ -1248,7 +1305,7 @@ async function checkUpdate(){
   try{
     const ctl = new AbortController();
     const stop = setTimeout(() => ctl.abort(), 6000);   // im falschen WLAN nicht ewig warten
-    const r = await fetch(serverUrl("/version"), {cache:"no-store", signal:ctl.signal});
+    const r = await fetch(serverUrl("/version" + (TABLET ? "?geraet=tablet" : "")), {cache:"no-store", signal:ctl.signal});
     clearTimeout(stop);
     if(!r.ok) throw new Error("Antwort " + r.status);
     const info = await r.json();
@@ -1283,7 +1340,7 @@ async function checkUpdateLeise(){
   try{
     const ctl = new AbortController();
     const stop = setTimeout(() => ctl.abort(), 6000);
-    const r = await fetch(serverUrl("/version"), {cache:"no-store", signal:ctl.signal});
+    const r = await fetch(serverUrl("/version" + (TABLET ? "?geraet=tablet" : "")), {cache:"no-store", signal:ctl.signal});
     clearTimeout(stop);
     if(r.ok){
       const info = await r.json();
@@ -1300,7 +1357,7 @@ const updBereit = () => !!(UPD.info && UPD.info.versionCode > MEINE.code);
    das System selbst, ob installiert werden soll. Der Lernstand bleibt dabei
    erhalten – gleicher Paketname, gleicher Schlüssel. */
 async function downloadUpdate(){
-  const url = serverUrl("/app.apk");
+  const url = serverUrl("/app.apk" + (TABLET ? "?geraet=tablet" : ""));
   if(!url) return;
   const P = (window.Capacitor && Capacitor.Plugins) || {};
   UPD.stand = "Der Download läuft. Tippe danach auf die Meldung von Android, "
@@ -1460,8 +1517,34 @@ function syncTakt(){
 }
 setInterval(syncTakt, SYNC_TAKT);
 
+/* ================================================================= Lernzeit
+   Gezählt wird nur, was wirklich Üben ist: Eine Runde ist offen, die App ist zu
+   sehen, und die letzte Berührung liegt höchstens LZ_LEERLAUF zurück. Wer das
+   Gerät mitten in der Runde weglegt, sammelt also keine Minuten. Gemeldet wird
+   mit dem Abgleich (syncBericht()). */
+const LZ_TAKT = 5000, LZ_LEERLAUF = 120000, LZ_TAGE = 400;
+let lzOffen = false, lzBeruehrt = Date.now(), lzUngesichert = 0;
+["pointerdown", "pointermove", "keydown", "input"].forEach(ev =>
+  document.addEventListener(ev, () => { lzBeruehrt = Date.now(); }, {capture:true, passive:true}));
+
+/* Aus render(): Beginn und Ende einer Runde am Wechsel der Ansicht erkennen. */
+function lzAnsicht(){
+  const drin = view.name === "session" && !!SESS;
+  if(drin && !lzOffen) lzBeruehrt = Date.now();
+  if(!drin && lzOffen && lzUngesichert){ lzUngesichert = 0; save(); }
+  lzOffen = drin;
+}
+function lzTick(){
+  if(!lzOffen || document.hidden || Date.now() - lzBeruehrt > LZ_LEERLAUF) return;
+  const k = tagKey(Date.now()), tage = S.zeit.tage;
+  if(!tage[k]) Object.keys(tage).sort().slice(0, -LZ_TAGE).forEach(x => delete tage[x]);
+  tage[k] = (tage[k] || 0) + LZ_TAKT/1000;
+  if(++lzUngesichert >= 6){ lzUngesichert = 0; save(); }          // höchstens alle 30 Sekunden schreiben
+}
+setInterval(lzTick, LZ_TAKT);
+
 /* ================================================================== Abgleich
-   Erik lernt auf mehreren Geräten (Handy, Tablet). Jedes schickt seinen Stand
+   Das Kind lernt auf mehreren Geräten (Handy, Tablet). Jedes schickt seinen Stand
    an den Rechner zu Hause (POST /stand, signiert wie /sync), der führt
    zusammen und schickt den gemeinsamen Stand zurück (tutor/abgleich.py — dort
    stehen die Regeln). Gelernt wird weiter offline; abgeglichen wird nach jeder
@@ -1509,6 +1592,8 @@ function syncBericht(){
     erst:!S.sync.basis, einstGeaendert:!!S.sync.basis && S.sync.basis !== syncEinstText(S),
     eigen,
     heute:{tag:p.todayDay, n:p.todayCount - heuteVersatz},
+    // Nur die Lernzeit dieses Geräts; die der anderen kommt mit der Antwort zurück.
+    zeit:Object.fromEntries(Object.entries(S.zeit.tage).sort().slice(-60)), missionen:S.missionen,
     stand:{skills, units:S.units, badges:p.badges, lastUnitId:p.lastUnitId, aktiv,
            lastDay:p.lastDay, streak:p.streak, bestStreak:p.bestStreak, bestCombo:S.stats.bestCombo,
            checkBoden:p.checkBoden,
@@ -1518,11 +1603,12 @@ function syncBericht(){
 }
 
 const syncSignatur = st => JSON.stringify([st.skills, st.units, st.profile, st.stats, st.settings,
-                                           st.wishesDone, st.denkcheck.laeufe, st.denkcheck.benutzt]);
+                                           st.wishesDone, st.denkcheck.laeufe, st.denkcheck.benutzt,
+                                           st.missionen, st.zeit.andere]);
 
 /* Den gemeinsamen Stand übernehmen. Durch ausRoh() läuft er dieselbe Prüfung
    wie ein gespeicherter Stand: Ein kaputter Wert kostet höchstens Fortschritt,
-   nie die App. Hat Erik geübt, während die Antwort unterwegs war, wird nichts
+   nie die App. Hat das Kind geübt, während die Antwort unterwegs war, wird nichts
    übernommen — der nächste Abgleich holt es nach, verloren geht nichts.
    Gibt true zurück, wenn die Antwort erledigt ist (übernommen oder verworfen),
    false, wenn es noch einmal versucht werden soll. */
@@ -1555,6 +1641,9 @@ function syncUebernehmen(z, gesendetBei){
   if(obj(z.denkcheck) && Array.isArray(z.denkcheck.laeufe) && Array.isArray(z.denkcheck.benutzt))
     raw.denkcheck = {laeufe:z.denkcheck.laeufe, benutzt:z.denkcheck.benutzt, wunsch:S.denkcheck.wunsch};
   if(Array.isArray(z.wishesDone)) raw.wishesDone = z.wishesDone;
+  if(obj(z.missionen)) for(const [tag, bits] of Object.entries(z.missionen))
+    if(zahl(bits)) raw.missionen[tag] = (raw.missionen[tag] || 0) | bits;
+  if(obj(z.zeitAndere)) raw.zeit.andere = z.zeitAndere;
   const zp = z.profile;
   raw.profile.xp = zp.xp;
   if(Array.isArray(zp.badges)) raw.profile.badges = zp.badges;
@@ -1744,15 +1833,7 @@ function render(){
   document.body.classList.toggle("insession", view.name === "session");
   el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
   if(view.name === "session") mountSession();
-  // Tablet: beim Üben schimmert das Bild der Welt dezent im Hintergrund.
-  if(TABLET){
-    let k = "";
-    if(view.name === "session" && SESS && SESS.unitId){
-      const u = UNITS[SESS.unitId], sk = u && skillOf(u.skill);
-      k = sk ? sk.area : "";
-    }
-    document.body.style.setProperty("--tbild", k && img(k) ? `url("${img(k)}")` : "none");
-  }
+  lzAnsicht();
   renderGef();   // D5: der Begleiter lebt außerhalb von #app, siehe unten
 }
 </script>
@@ -2246,7 +2327,7 @@ function startNext(mehr){
   w.log.forEach(e => protokolliere(e.art, e.grund, {
     u:e.u.id, k:e.u.skill, g:e.u.stage, b:e.belege}));
   if(w.log.length) save();
-  startUnit(w.unit.id);
+  startUnit(w.unit.id, true);
 }
 
 /* Gibt es überhaupt etwas Schwereres als sein aktuelles Niveau? */
@@ -2306,94 +2387,38 @@ function fokusStand(){
   return `<div class="tip" style="text-align:center;margin-bottom:9px">${text}</div>`;
 }
 
-/* ---------------------------------------------------- Tablet: Motivationsspalte */
-const SAETZE = [
-  "Jeder Profi hat mal angefangen.",
-  "Fehler sind Trainingspunkte.",
-  "Dein Kopf wird mit jeder Aufgabe stärker.",
-  "Kleine Schritte, große Wirkung.",
-  "Wer dranbleibt, gewinnt.",
-  "Schwer heißt: Du lernst gerade etwas Neues.",
-  "Eine Runde geht immer.",
-  "Du musst nicht perfekt sein. Du musst nur anfangen.",
-  "Profis üben, wenn andere aufhören.",
-  "Heute ein bisschen besser als gestern.",
-  "Knobeln ist Training für den Kopf.",
-  "Jede gelöste Aufgabe zählt.",
-  "Stark wird man Tag für Tag, nicht über Nacht.",
-  "Zahlen sind dein Spielfeld.",
-  "Nicht aufgeben. Noch eine Aufgabe.",
-  "Du schaffst mehr, als du denkst.",
-];
-const MOTIV_BILDER = ["mot1", "mot2", "mot3", "mot4", "mot5"];
-const motivBild = (versatz) => img(MOTIV_BILDER[(today() + (versatz || 0)) % MOTIV_BILDER.length]) || img("hero");
-
-/* Das Abzeichen, dem Erik am nächsten ist — mit Fortschritt in Zahlen. */
-function naechstesAbzeichen(){
-  const st = S.stats, p = S.profile, m = masteredCount(S), sterne = totalStars(S);
-  const welten = AREAS.map(a => {
-    const us = unitsOfArea(a.id);
-    return {g:us.length, n:us.filter(u => ((S.units[u.id]||{}).stars||0) > 0).length,
-            gespielt:us.some(u => S.units[u.id])};
-  }).filter(w => w.g);
-  const beste = welten.reduce((b, w) => (!b || w.n / w.g > b.n / b.g) ? w : b, null);
-  const wege = {first:[st.packs,1], five:[st.packs,5], p25:[st.packs,25],
-    streak3:[p.bestStreak,3], streak7:[p.bestStreak,7], streak30:[p.bestStreak,30],
-    a100:[st.correct,100], a500:[st.correct,500], combo10:[st.bestCombo,10], knobel:[st.knobel,25],
-    stars30:[sterne,30], perfect5:[Object.values(S.units).filter(u => u.stars === 3).length,5],
-    area1:beste ? [beste.n, beste.g] : [0,1], alle:[welten.filter(w => w.gespielt).length, welten.length],
-    m25:[m,25], stufe5:[topStage(S),5]};
-  let best = null;
-  for(const b of BADGES){
-    const w = wege[b.id];
-    if(!w || p.badges.includes(b.id)) continue;
-    const anteil = Math.min(1, w[0] / w[1]);
-    if(!best || anteil > best.anteil) best = {b, ist:Math.min(w[0], w[1]), soll:w[1], anteil};
-  }
-  return best;
+/* ----------------------------------------------- Mission, Zeitkonto, Saison */
+const kontoText = k => k.voll ? `<b>${minuten(k.min)} gelernt.</b> Dein Konto ist voll: ${k.verdient} Minuten frei!`
+  : `<b>${minuten(k.min)} gelernt.</b> Noch ${minuten(k.fehlt)}, dann hast du ${
+     k.verdient ? "weitere " : ""}${KONTO.bonus} Minuten frei.`;
+function missionKarteHtml(){
+  const m = mission(), s = saison();
+  return `<div class="card" id="mission" style="margin-bottom:12px">
+    <div class="row" style="justify-content:space-between;align-items:baseline">
+      <span class="eyebrow">Mission heute</span>
+      <span class="muted" style="font-size:14px">${esc(s.name)} · ${s.zahl}/${SAISON_STUECKE}</span></div>
+    ${m.schritte.map((x, i) => `<div class="row" style="align-items:center;margin-top:9px;opacity:${x.fertig ? .6 : 1}">
+      <b style="width:26px;text-align:center;color:${x.fertig ? "var(--teal)" : "var(--amber)"}">${x.fertig ? "✓" : i + 1}</b>
+      <span class="grow"><b>${x.titel}</b> <span class="muted" style="font-size:14.5px">${esc(x.fertig ? x.fertigText : x.text)}</span></span>
+    </div>`).join("")}
+    ${m.naechster ? `<button class="btn wide" style="margin-top:12px" onclick="${m.naechster.los}">${m.naechster.knopf}</button>`
+      : `<div style="margin-top:11px;font-weight:700">Geschafft! Dein Fundstück liegt in der Sammlung.</div>`}
+    <div class="sep"></div>
+    <div style="font-size:15.5px">⏳ ${kontoText(konto())}</div>
+  </div>`;
 }
-
-function tabletSeite(nu){
-  const p = S.profile, satz = SAETZE[today() % SAETZE.length];
-  const lv = levelOf(p.xp), rest = lv >= 10 ? 0 : XP_PER_LEVEL - p.xp % XP_PER_LEVEL;
-  const ab = naechstesAbzeichen();
-  const a = nu && skillOf(nu.skill) ? areaOf(skillOf(nu.skill).area) : null;
-  const us = a ? unitsOfArea(a.id) : [];
-  const fertig = us.filter(u => ((S.units[u.id]||{}).stars||0) > 0).length;
-  return `
-    <div class="motiv">
-      <img src="${motivBild()}" alt="">
-      <div class="on"><div class="eyebrow" style="color:rgba(255,255,255,.75)">Satz des Tages</div>
-        <div class="zitat">${esc(satz)}</div></div>
-    </div>
-    <div class="card">
-      <div class="ziel"><div class="e">🚀</div><div class="grow">
-        <div class="eyebrow">${lv >= 10 ? "Höchstes Level" : "Nächstes Level"}</div>
-        <div style="font-weight:800;margin-top:2px">${lv >= 10 ? "Legende — ganz oben"
-          : "Level " + (lv + 1) + " · " + esc(TITLES[lv])}</div>
-        ${lv >= 10 ? "" : `<div class="bar" style="max-width:none"><i style="width:${(XP_PER_LEVEL - rest) / XP_PER_LEVEL * 100}%"></i></div>
-        <div class="muted" style="font-size:15px;margin-top:5px">Noch ${rest} XP — etwa ${Math.max(1, Math.ceil(rest / 70))} Runden</div>`}
-      </div></div>
-      ${ab ? `<div class="sep"></div>
-      <div class="ziel"><div class="e">${ab.b.e}</div><div class="grow">
-        <div class="eyebrow">Nächstes Abzeichen</div>
-        <div style="font-weight:800;margin-top:2px">${esc(ab.b.t)}</div>
-        <div class="bar" style="max-width:none"><i style="width:${ab.anteil * 100}%"></i></div>
-        <div class="muted" style="font-size:15px;margin-top:5px">${esc(ab.b.d)} · ${ab.ist}/${ab.soll}</div>
-      </div></div>` : ""}
-    </div>
-    ${a ? `<button class="card kapitel" style="text-align:left;width:100%" onclick="go('map')">
-      <img src="${img(a.id)}" alt="">
-      <div class="in"><div class="eyebrow">Deine Welt</div>
-        <div style="font-weight:800;font-size:20px;margin-top:2px">${a.emoji} ${esc(a.title)}</div>
-        <div class="bar" style="max-width:none"><i style="width:${us.length ? fertig / us.length * 100 : 0}%"></i></div>
-        <div class="muted" style="font-size:15px;margin-top:5px">${fertig} von ${us.length} Paketen geschafft</div></div>
-    </button>` : ""}`;
-}
+const saisonHtml = s => `<div class="card" style="margin-bottom:12px">
+    <div class="eyebrow">Saison ${s.titel} ${s.monat.slice(0, 4)}</div>
+    <h3 style="margin-top:4px">${esc(s.name)} · ${s.zahl} von ${SAISON_STUECKE}</h3>
+    <div class="fund">${s.stuecke.map((x, i) => i < s.zahl
+      ? `<span><i>${x.e}</i>${esc(x.n)}</span>` : `<span class="zu"><i>?</i>&nbsp;</span>`).join("")}</div>
+    <div class="muted" style="font-size:14px">Jede ganze Mission bringt ein Fundstück.</div></div>`;
+const fundHtml = f => f ? `<div class="card center" style="margin-bottom:12px"><div style="font-size:46px;line-height:1.2">${f.e}</div>
+  <h3>Mission geschafft! Dein Fundstück: ${esc(f.n)}</h3></div>` : "";
 
 VIEWS.home = function(){
   const p = S.profile, lvl = levelOf(p.xp);
-  const inLvl = p.xp % XP_PER_LEVEL, pctLvl = inLvl / XP_PER_LEVEL * 100;
+  const teil = levelTeil(p.xp), pctLvl = teil.ist / teil.von * 100;
   const done = p.todayCount, goal = p.goal, pctGoal = done / goal;
   const due = dueSkills().length;
   const nu = nextUnit(), nsk = skillOf(nu.skill), narea = areaOf(nsk.area);
@@ -2416,11 +2441,12 @@ VIEWS.home = function(){
       </div>
     </div>
 
-    ${TABLET ? '<div class="tcols"><div>' : ""}
     ${updBereit() ? `<button class="btn wide" style="margin-bottom:10px;
       background:rgba(37,208,192,.18);border-color:var(--teal);color:var(--teal)"
       onclick="go('settings')">✨ Fassung ${esc(UPD.info.versionName)} ist da —
       hier tippen zum Holen</button>` : ""}
+
+    ${missionKarteHtml()}
 
     <div class="card" style="margin-bottom:12px">
       <div class="goal">
@@ -2467,7 +2493,7 @@ VIEWS.home = function(){
       <button class="stat" onclick="go('settings')">
         <b>⚙️</b><span class="muted">Einstellungen</span></button>
     </div>
-    ${TABLET ? '</div><aside class="tside">' + tabletSeite(nu) + '</aside></div>' : ""}`;
+  `;
 };
 
 /* ================================================================ Landkarte
@@ -2593,8 +2619,8 @@ VIEWS.map = function(){
 /* ========================================================= Abzeichen / Stats */
 VIEWS.badges = () =>
   `<div class="row" style="align-items:center;gap:12px;padding:16px 0 12px">
-      <button class="btn" onclick="go('home')">←</button><h2 style="margin:0">Abzeichen</h2>
-    </div>` +
+      <button class="btn" onclick="go('home')">←</button><h2 style="margin:0">Sammlung</h2>
+    </div>` + saisonHtml(saison()) + saisonMonate().filter(m => m !== saison().monat).map(m => saisonHtml(saison(m))).join("") +
   BADGES.map(b => {
     const has = S.profile.badges.includes(b.id);
     return `<div class="badge${has?"":" locked"}">
@@ -2842,7 +2868,7 @@ function dosisFuer(u){
   return d >= 2 ? Math.min(d, u.tasks.length) : u.tasks.length;
 }
 
-function startUnit(id){
+function startUnit(id, vomPlan){
   const u = UNITS[id];
   if(!u) return;
   S.profile.lastUnitId = id; save();
@@ -2856,7 +2882,7 @@ function startUnit(id){
   const plan = planFuer(u);
   const ziel = plan && plan.fuer ? skillOf(plan.fuer) : null;
   beginSession({kind:"unit", unitId:id, title:u.title, intro:u.intro,
-                skill:u.skill, stage:u.stage, vorlaufFuer:ziel ? ziel.title : "",
+                skill:u.skill, stage:u.stage, wahl:!vomPlan, vorlaufFuer:ziel ? ziel.title : "",
                 tasks:alle.slice(0, dosisFuer(u))});
 }
 
@@ -2874,6 +2900,45 @@ function startReview(){
   beginSession({kind:"review", unitId:null, title:"Wiederholen",
                 intro:"Was länger her ist, kommt nochmal dran.",
                 tasks:shuffle(pool).slice(0, 12)});
+}
+
+/* Zum Aufwärmen: Aufgaben zu Fälligem; ist nichts fällig, zu dem, was schon
+   gespielt wurde und noch nicht gemeistert ist — oder eben noch einmal Bekanntes. */
+function warmPool(){
+  const alle = [];
+  DATA.units.forEach(u => { if(S.units[u.id] && S.units[u.id].plays > 0)
+    u.tasks.forEach((t, i) => { if(t.type !== "entdecken") alle.push({u, t, i}); }); });
+  const due = new Set(dueSkills()), f = alle.filter(x => due.has(x.u.skill));
+  if(f.length >= WARM_SIZE) return f;
+  const offen = alle.filter(x => stRead(x.u.skill).l < MAX_L);
+  return offen.length >= WARM_SIZE ? offen : alle;
+}
+/* Eine bunte Portion: reihum durch die Fertigkeiten, damit nicht sechsmal
+   dasselbe kommt. */
+function startWarm(){
+  const je = {};
+  shuffle(warmPool()).forEach(x => (je[x.u.skill] = je[x.u.skill] || []).push(x));
+  const reihen = shuffle(Object.values(je)), aus = [];
+  while(aus.length < WARM_SIZE && reihen.some(l => l.length))
+    for(const l of reihen) if(l.length && aus.length < WARM_SIZE) aus.push(l.pop());
+  if(!aus.length) return;
+  beginSession({kind:"review", unitId:null, title:"Aufwärmen", intro:"Ein paar Aufgaben, die du schon kennst.",
+                tasks:aus.map(x => Object.assign({}, x.t, {skill:x.u.skill, src:x.u.id, idx:x.i}))});
+}
+
+/* Frage und Lösung in Kurzform, für die Liste auf der Ergebnisseite. */
+function loesungKurz(t){
+  switch(t.type){
+    case "zahl": case "bildzahl": return fmtNum(t.a);
+    case "mehrschritt": return fmtNum(t.steps[t.steps.length-1].a);
+    case "wahrfalsch": return t.a ? "stimmt" : "stimmt nicht";
+    case "wahl": return t.opts[t.correct];
+    case "gitter": return t.opts ? t.opts[t.correct] : "";
+    case "positionen": case "logikgitter": return t.optionen[t.richtig];
+    case "legen": return "es gibt " + legenAlle(t).length;
+    case "ordnen": return t.order.map(i => fmtNum(t.items[i])).join(" · ");
+    default: return "";
+  }
 }
 
 /* ------------------------------------------------------------- Bewertung */
@@ -2916,7 +2981,10 @@ function grade(ok){
   }else{
     sfx("wrong");
     // Falsches kommt am Ende der Runde noch einmal – aber nur einmal.
-    if(!t.redo) SESS.tasks.push(Object.assign({}, t, {redo:true}));
+    if(!t.redo){
+      SESS.tasks.push(Object.assign({}, t, {redo:true}));
+      (SESS.fehler || (SESS.fehler = [])).push({q:t.q || t.frage_text || "", l:loesungKurz(t), art:TYPE_LABEL[t.type] || ""});
+    }
     // Zweiter Fehlversuch an derselben Aufgabe: jetzt reicht der feste Tipp
     // offensichtlich nicht. Nach dem Zeichnen anfragen, damit die Rückmeldung
     // sofort steht und die Erklärung nachrückt.
@@ -3006,6 +3074,8 @@ function finishSession(){
                title:SESS.title, kind:SESS.kind, unitId:SESS.unitId,
                aufstieg:baseStage() > stufeVorher ? baseStage() : 0,
                spassFragen, spassAntwort:0};
+  res.fehler = SESS.fehler || [];
+  if(SESS.asked) res.fund = missionSchritt(SESS.kind === "review" ? M_WARM : SESS.wahl ? M_WAHL : M_NEU);
   // 7: nie eine enttäuschte Pose — Misserfolg wird nicht kommentiert, nur
   // unterschiedlich stark gefeiert.
   GEF.reaktion = res.pct >= 75 ? "jubelt" : "freut"; GEF.reaktionBis = Date.now() + 4000;
@@ -3115,10 +3185,10 @@ function contBtn(label){
 /* Gemeinsame Rückmeldung. Die Lösung steht immer dabei – auch wenn richtig
    geantwortet wurde, denn dann prägt sie sich ein. */
 const LOB   = ["Sitzt.","Genau.","Richtig.","Stark.","Perfekt.","Läuft.","Sauber."];
-const NOPE  = ["Noch nicht ganz.","Knapp daneben.","Das war's nicht."];
-function feedback(t, loesung){
+const NOPE  = ["Noch nicht ganz.","Noch nicht. Schau mal:","Das knacken wir noch."];
+function feedback(t, loesung, titel){
   const ok = SESS.lastOk;
-  const line = ok ? LOB[(Math.random()*LOB.length)|0] : NOPE[(Math.random()*NOPE.length)|0];
+  const line = titel || (ok ? LOB[(Math.random()*LOB.length)|0] : NOPE[(Math.random()*NOPE.length)|0]);
 
   // Beim zweiten Fehlversuch tritt die ausführliche Erklärung an die Stelle des
   // festen Tipps. Kommt keine, bleibt es beim Tipp — ohne Fehlermeldung.
@@ -3141,7 +3211,7 @@ function feedback(t, loesung){
     : "";
 
   return `<div class="fb ${ok?"ok":"no"}">
-    <div style="font-size:18px">${ok ? "✓ " : "✗ "}${line}</div>
+    <div style="font-size:18px">${ok ? "✓ " : TABLET ? "" : "✗ "}${line}</div>
     ${loesung ? `<div class="sol">${loesung}</div>` : ""}
     ${!ok && t.hint && !(meins && ERK.text) ? `<div class="tip">💡 ${esc(t.hint)}</div>` : ""}
     ${erklaerung}${erkKnopf}
@@ -4097,22 +4167,26 @@ function qLegen(t){
 }
 
 /* ------------------------------------------------------------- Ergebnisbild */
+/* Ehrlich, aber lieb: Der Satz sagt, was war, und macht Lust weiterzumachen. */
+const ergebnisSatz = r => r.asked && r.right === r.asked ? "Alles auf Anhieb richtig!"
+  : r.stars === 3 ? "Fast alles auf Anhieb richtig."
+  : r.stars === 2 ? "Gute Runde. Ein paar Sachen wackeln noch."
+  : "Das war schwer, und du hast es durchgezogen.";
 VIEWS.result = function(){
   const r = view.opts.res || {stars:1, pct:0, right:0, asked:0, title:""};
   const s = "★".repeat(r.stars) + `<span class="off">${"★".repeat(3-r.stars)}</span>`;
-  const wort = r.stars === 3 ? "Perfekt gemacht!" : r.stars === 2 ? "Gut gemacht!" : "Geschafft!";
   const nu = nextUnit();
-  return `<div class="hero" style="height:${TABLET ? 340 : 200}px">
-      <img src="${r.stars >= 3 ? img("win") : TABLET ? motivBild(Math.floor(Date.now() / 60000)) : img("levelup")}" alt=""${
-        TABLET ? ' style="object-position:center 28%"' : ""}>
+  return `<div class="hero" style="height:200px">
+      <img src="${r.stars >= 3 ? img("win") : img("levelup")}" alt="">
       <div class="on" style="justify-content:flex-end">
         <div><div class="eyebrow" style="color:rgba(255,255,255,.85)">Fertig</div>
-        <h1 style="font-size:${TABLET ? 34 : 24}px">${esc(r.title)}</h1></div>
+        <h1 style="font-size:24px">${esc(r.title)}</h1></div>
       </div>
     </div>
+    ${fundHtml(r.fund)}
     <div class="card center" style="margin-bottom:12px">
       <div class="stars">${s}</div>
-      <h2>${wort}</h2>
+      <h2>${ergebnisSatz(r)}</h2>
       <div class="muted">${r.right} von ${r.asked} auf Anhieb richtig${
         r.asked ? " · " + r.pct + "%" : ""}</div>
       ${r.aufstieg ? `<div class="tip" style="text-align:center;margin-top:12px">
@@ -4434,6 +4508,8 @@ function dcRundeAbschluss(lauf, r){
     if(lauf.runde.A.fertig && lauf.runde.B.fertig) lauf.fertig = Date.now();
   }
   SESS = null;
+  const fund = lauf ? missionSchritt(M_WAHL) : null;       // der Denk-Check zählt als selbst gewählt
+  if(fund) setTimeout(() => toast("Mission geschafft! Dein Fundstück: " + fund.e + " " + fund.n), 1200);
   GEF.reaktion = "jubelt"; GEF.reaktionBis = Date.now() + 5000;
   sfx("done"); confetti(110);
   save(); syncLeise();
@@ -4703,6 +4779,7 @@ function renderGef(){
   if(gefTaufeOffen()){ el.innerHTML = gefTaufeHtml(); return; }
   if(!begleiterSchirm()){ gefEigenlebenAbbrechen(); el.innerHTML = ""; return; }
   if(GEF.nachfrage){ el.innerHTML = gefNachfrageHtml(); return; }
+  if(TABLET){ el.innerHTML = ""; tFuchs(); return; }   // dort hat er einen festen Platz auf der Seite
   el.innerHTML = gefPraesenzHtml();
 }
 
@@ -4998,7 +5075,7 @@ function gefTick(){
   }
   if(GEF.schlaeft) return;
 
-  if(!REDUCED_MOTION && jetzt >= GEF.naechsterStreifzug){
+  if(!TABLET && !REDUCED_MOTION && jetzt >= GEF.naechsterStreifzug){
     gefStreifzugRaus(jetzt);
     return;
   }
@@ -5022,6 +5099,8 @@ setInterval(gefTick, 1000);
 </script>
 
 <script>
+/*__TABLET_JS__*/
+
 /* ============================================================ Bildschirmpasse
    Übernommen aus VokabelQuest: Passt der Inhalt nicht, wird er verkleinert
    statt scrollbar gemacht. Ein Kind, das erst scrollen muss, um den
@@ -5050,6 +5129,7 @@ addEventListener("resize", () => { if(view.name === "session") fitScreen(); });
 
 function mountSession(){
   if(!SESS) return;
+  if(TABLET) tEinhaengen();
   requestAnimationFrame(fitScreen);
   // Sachaufgaben, Geschichten und Logikrätsel einmal vorlesen, sobald sie
   // erscheinen — bei Logikgittern deckt das Rahmengeschichte, alle Hinweise
@@ -5084,6 +5164,7 @@ document.addEventListener("keydown", e => {
   if(e.key === "Enter"){
     e.preventDefault();
     if(SESS.answered) return nextTask();
+    if(TABLET && tStiftAn(t)) return tPruefen();
     if(t.type === "entdecken"){ grade(true); return nextTask(); }
     if(t.type === "zahl") return checkZahl();
     if(t.type === "mehrschritt") return checkStep();
@@ -5091,6 +5172,7 @@ document.addEventListener("keydown", e => {
   }
   if(e.key === "Escape") return quitSession();
   if(SESS.answered) return;
+  if(TABLET && tStiftAn(t)) return;
   if(/^[0-9]$/.test(e.key) && (t.type === "zahl" || t.type === "mehrschritt")) return padKey(e.key);
   if(e.key === "Backspace" && (t.type === "zahl" || t.type === "mehrschritt")) return padKey("del");
   if(/^[1-4]$/.test(e.key)){

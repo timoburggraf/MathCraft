@@ -39,7 +39,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parent.parent
-PORT = 8797
+from testhilfe import freier_port  # noqa: E402
+PORT = freier_port()
 
 RESULTS = []
 
@@ -296,6 +297,47 @@ def _bildschirmfoto(dienst, pfad, ziel):
         b.close()
 
 
+def _zeitkonto_pruefen(dienst):
+    """Zwei Geräte melden Lernzeit über /stand; die Elternseite zeigt dieselben Minuten."""
+    def abschnitt():
+        seite = dienst.get("/eltern").text
+        ab = seite.find('id="zeitkonto"')
+        return seite, seite[ab:seite.find("<h2", ab)] if ab >= 0 else ""
+
+    seite, teil = abschnitt()
+    add("(Z) Ohne Lernzeit steht ein ruhiger Satz da", "Noch ist keine Lernzeit angekommen" in teil)
+    heute = datetime.now().date().isoformat()
+    handy, tablet = "00aa11bb22cc33dd", "77aa11bb22cc33dd"
+    antworten = []
+    for dev, sek in ((handy, 620), (tablet, 415)):
+        key = dienst.koppeln(dev)
+        r = dienst.signiert(dev, key, "/stand",
+                            {"v": 1, "dev": dev, "name": "Alex", "stand": {}, "zeit": {heute: sek}})
+        antworten.append(r.json())
+    add("(Z) Das zweite Gerät erfährt die Zeit des ersten",
+        antworten[1].get("zeitAndere") == {heute: 620}, str(antworten[1].get("zeitAndere")))
+    seite, teil = abschnitt()
+    add("(Z) Die Elternseite zeigt dieselben Minuten (620 s + 415 s = 17 min, 30 verdient)",
+        "<b>Alex</b>: heute <b>17 Minuten</b> gelernt, <b>30 Minuten</b>" in teil
+        and '<td class="r">17 min</td><td class="r">30 min</td>' in teil
+        and "Freigeben in Family Link" in teil and teil.count("<tr><td>") == 7)
+    add("(Z) Regel und Stand der letzten Meldung sind erklärt",
+        "15 Minuten Lernen = 30 Minuten frei, höchstens 60 am Tag" in teil
+        and re.search(r"letzten Meldung: \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr", teil) is not None)
+    add("(Z) Das Zeitkonto steht weit oben und ohne Skript",
+        seite.find('id="zeitkonto"') < seite.find('id="denkcheck"') and "<script" not in seite)
+    ordner = dienst.zustand / "stand"
+    (ordner / ("f" * 64 + ".json")).write_text("{kaputt", "utf-8")
+    (ordner / ("e" * 64 + ".json")).write_text(_json.dumps(
+        {"geraete": {"99aa11bb22cc33dd": {"zeit": {heute: 60}, "zuletzt": 1}}}), "utf-8")
+    seite, teil = abschnitt()
+    add("(Z) Ein unlesbarer Bestand wirft die Seite nicht um",
+        "nicht lesbar" in teil and "17 Minuten" in teil)
+    add("(Z) Ohne bekannten Namen heißt es „Spielstand“", "<b>Spielstand</b>: heute <b>1 Minuten</b>" in teil)
+    for datei in ordner.glob("*.json"):
+        datei.unlink()
+
+
 def main():
     tele = Path(tempfile.mkdtemp(prefix="mathcraft_eltern_"))
     os.environ["MC_TELE"] = str(tele)
@@ -428,6 +470,8 @@ def main():
         add("Im Browser lässt sich ein Verbindungs-Code für ein Gerät erstellen",
             ba["kopplung_da"] and re.search(r"\b[0-9A-Z]{4,}", ba.get("code_seite", "")) is not None,
             ba.get("code_seite", "")[:60].replace("\n", " "))
+
+        _zeitkonto_pruefen(dienst)
 
         t0 = time.time()
         seite = dienst.get("/eltern").text

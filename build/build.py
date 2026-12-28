@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Baut die fertige, eigenständige index.html.
+"""Baut die fertigen, eigenständigen Seiten: index.html (Handy) und index-tablet.html.
 
   .venv/bin/python build/build.py
 
@@ -26,6 +26,7 @@ import validate as V
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "app.html"
 DEST = ROOT / "index.html"
+DEST_TABLET = ROOT / "index-tablet.html"
 RAW = ROOT / "img" / "raw"
 UNITS = ROOT / "data" / "units_seed.json"
 # V3 (ZIELE-V3.md, G4): die feste Aufgabenbank des Denk-Checks, gebaut von
@@ -69,13 +70,19 @@ def _grad(name, w, h):
     return im
 
 
-def encode_images():
+def encode_images(tablet=False):
     from PIL import Image
     out, total, fehlen = {}, 0, []
     for name in NEEDED:
+        # Die Motivationsbilder (mot1–mot5) gibt es nur auf dem Tablet.
+        if not tablet and name in MOTIV:
+            continue
         f = RAW / f"{name}.png"
-        # Tablet: die breiten Motive füllen bis zu 1200 px, darum 1400 px Breite.
-        target_w, q = (1400, 72) if name in WIDE else (700, 70)
+        # Tablet: die Bilder stehen groß auf dem Schirm, darum höher aufgelöst.
+        if tablet:
+            target_w, q = (1400, 72) if name in WIDE else (1200, 70)
+        else:
+            target_w, q = (1000, 72) if name in WIDE else (700, 70)
         target_h = round(target_w * ((9 / 16 if name in MOTIV else 558 / 1000) if name in WIDE else 523 / 700))
         if f.exists():
             im = Image.open(f).convert("RGB")
@@ -91,7 +98,7 @@ def encode_images():
         out[name] = "data:image/webp;base64," + base64.b64encode(data).decode()
     if fehlen:
         print(f"   !  {len(fehlen)} Platzhalter statt Bildern: {', '.join(fehlen)}")
-    print(f"   -> {len(out)} Bilder, {total/1024/1024:.2f} MB")
+    print(f"   -> {len(out)} Bilder ({'Tablet' if tablet else 'Handy'}), {total/1024/1024:.2f} MB")
     return out
 
 
@@ -221,6 +228,9 @@ def build_info():
             code = int(m.group(1))
         if n:
             name = n.group(1)
+    # Probefassung (MC_PROBE=1, dazu ./gradlew … -Pprobe): spricht nie mit dem Heim-Dienst.
+    if os.environ.get("MC_PROBE") == "1":
+        return {"code": code, "name": name, "server": "", "probe": True}
     # MC_SERVER aus Umgebung oder .env schlaegt die selbst erkannte Adresse;
     # ohne beides bleibt das Feld leer und die App fragt in den Einstellungen.
     sys.path.insert(0, str(ROOT))
@@ -270,7 +280,7 @@ def main():
     info = build_info()
 
     print("Bilder:")
-    images = json.dumps(encode_images(), separators=(",", ":"))
+    images = {tab: json.dumps(encode_images(tab), separators=(",", ":")) for tab in (False, True)}
 
     print("Fuchs-Avatar:")
     avatar = json.dumps(encode_avatar(), separators=(",", ":"))
@@ -279,29 +289,37 @@ def main():
     print(f"Denkdisziplinen:\n   -> {len(DZ.DISZIPLINEN)} Disziplinen, "
           f"{len(DZ.PRE_LESSON_SKILLS)} Pre-Lesson-Fertigkeiten, {len(disziplinen)/1024:.1f} KB")
 
-    html = SRC.read_text("utf-8")
-    for marker, value in (("/*__DATA__*/null", payload), ("/*__IMG__*/{}", images),
-                          ("/*__AVATAR__*/{}", avatar),
-                          ("/*__DISZIPLINEN__*/{disziplinen:{}, preLesson:[]}", disziplinen),
-                          ("/*__BUILD__*/{code:0, name:\"Entwicklung\", server:\"\"}",
-                           json.dumps(info, ensure_ascii=False))):
-        if marker not in html:
-            raise SystemExit(f"Platzhalter fehlt in app.html: {marker}")
-        html = html.replace(marker, value, 1)
-
-    # Der Denk-Check-Marker ist (anders als die obigen) vorerst freiwillig: Er
-    # kommt mit der App-Seite des Checks in src/app.html. Fehlt er noch, wird
-    # das gemeldet statt der ganze Bau abgebrochen.
+    kern = SRC.read_text("utf-8")
     denkcheck = denkcheck_data()
-    if DENKCHECK_MARKER in html:
-        html = html.replace(DENKCHECK_MARKER, denkcheck, 1)
-    else:
-        print(f"   !  Platzhalter {DENKCHECK_MARKER} fehlt noch in app.html – Denk-Check nicht eingebettet")
+    for geraet, ziel in (("handy", DEST), ("tablet", DEST_TABLET)):
+        tab = geraet == "tablet"
+        html = kern
+        for marker, value in (
+                ("/*__TABLET_CSS__*/", (SRC.parent / "tablet.css").read_text("utf-8") if tab else ""),
+                ("/*__TABLET_JS__*/", (SRC.parent / "tablet.js").read_text("utf-8") if tab else ""),
+                ("/*__DATA__*/null", payload), ("/*__IMG__*/{}", images[tab]),
+                ("/*__AVATAR__*/{}", avatar),
+                ("/*__DISZIPLINEN__*/{disziplinen:{}, preLesson:[]}", disziplinen),
+                ("/*__BUILD__*/{code:0, name:\"Entwicklung\", server:\"\"}",
+                 json.dumps({**info, "geraet": geraet}, ensure_ascii=False))):
+            if marker not in html:
+                raise SystemExit(f"Platzhalter fehlt in app.html: {marker}")
+            html = html.replace(marker, value, 1)
 
-    DEST.write_text(html, "utf-8")
-    print(f"\n{DEST}")
-    print(f"  {n_good} Pakete · {n_tasks} Aufgaben · {len(C.AREAS)} Welten · "
-          f"{DEST.stat().st_size/1024/1024:.2f} MB"
+        # Der Denk-Check-Marker ist (anders als die obigen) vorerst freiwillig: Er
+        # kommt mit der App-Seite des Checks in src/app.html. Fehlt er noch, wird
+        # das gemeldet statt der ganze Bau abgebrochen.
+        if DENKCHECK_MARKER in html:
+            html = html.replace(DENKCHECK_MARKER, denkcheck, 1)
+        else:
+            print(f"   !  Platzhalter {DENKCHECK_MARKER} fehlt noch in app.html – Denk-Check nicht eingebettet")
+
+        ziel.write_text(html, "utf-8")
+
+    print()
+    for ziel in (DEST, DEST_TABLET):
+        print(f"{ziel}  {ziel.stat().st_size/1024/1024:.2f} MB")
+    print(f"  {n_good} Pakete · {n_tasks} Aufgaben · {len(C.AREAS)} Welten"
           + (f"  ({n_bad} fehlerhafte Pakete ausgelassen)" if n_bad else ""))
     print(f"  Fassung {info['name']} (Nr. {info['code']})"
           + (f" · Update-Dienst {info['server']}" if info["server"] else ""))

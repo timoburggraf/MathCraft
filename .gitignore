@@ -19,6 +19,7 @@ data/*.tmp
 # gehören nicht in die Versionsverwaltung: sie sind groß, ändern sich bei jedem
 # Bau komplett — und index.html trägt die Adresse des heimischen Rechners.
 index.html
+index-tablet.html
 www/
 dist/
 android/.gradle/
@@ -26,6 +27,7 @@ android/app/build/
 android/build/
 android/local.properties
 android/app/src/main/assets/public/
+android/app/src/tablet/assets/
 android/app/src/main/assets/capacitor.config.json
 android/app/src/main/assets/capacitor.plugins.json
 android/app/src/main/res/xml/config.xml

@@ -15,6 +15,17 @@ Deshalb: vor jedem page.goto() ohne_dienst(page) aufrufen. Wer eine Adresse
 braucht, setzt sie danach im Test ausdrücklich.
 """
 
+import socket
+
+
+def freier_port():
+    """Ein gerade unbenutzter Port. Feste Nummern stießen mit anderen Programmen
+    auf dem Rechner zusammen und verboten es, Tests nebeneinander laufen zu lassen."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 # Läuft vor jedem Skript der Seite, auch nach einem Neuladen. Ein Speicherstand
 # mit leerer Adresse genügt — serverUrl() gibt dann nichts zurück, und jede
 # Übertragung endet, bevor sie beginnt.

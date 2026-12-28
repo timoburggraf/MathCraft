@@ -39,8 +39,8 @@ from eltern_test import HttpsDienst
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "index.html"
-PORT = 8795          # echter Dienst
-STUB = 8794          # Attrappe, die die Anfrage mitschreibt
+PORT = T.freier_port()          # echter Dienst
+STUB = T.freier_port()          # Attrappe, die die Anfrage mitschreibt
 
 RESULTS = []
 GESEHEN = []          # Nutzlasten, die die Attrappe bekommen hat
