@@ -90,9 +90,12 @@ def ablauf(fassung):
             with alex.expect_navigation(): alex.click("button:has-text('Zu Alex wechseln')")
             alex.wait_for_timeout(400)
             alt, neu = __import__("json").loads(vorher), alex.evaluate("() => S")
+            for u in list(alt["units"].values()) + list(neu["units"].values()): u.pop("rev")   # stempelt die App beim Start
             gleich = [k for k in ("dev", "skills", "units", "stats", "missionen", "wishesDone", "avatar", "settings", "log") if alt[k] != neu[k]]
             t("Alex ist vollständig wieder da", not gleich and neu["profile"]["xp"] == 900 and neu["zeit"]["tage"] == alt["zeit"]["tage"], gleich)
-            G.abgleich(alex)
+            G.abgleich(alex)          # trifft er auf den Abgleich beim Start, wiederholt ihn die App nach 5 s
+            try: alex.wait_for_function("() => !STAND.stand && !STAND.laeuft && S.sync.zuletzt", timeout=9000)
+            except Exception: pass
             t("Alex ist ohne neue Verbindung angeschlossen", alex.evaluate("() => STAND.stand") == "" and alex.evaluate(XP) == 900, alex.evaluate("() => STAND.stand"))
             nennen(alex, "bea")
             alex.wait_for_timeout(700)
