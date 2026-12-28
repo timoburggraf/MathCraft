@@ -31,7 +31,7 @@ APK_TABLET = DIST / "MathCraft-Tablet.apk"
 VERSION_TABLET = DIST / "version-tablet.json"
 # Emulatoren dürfen Updates holen, aber nichts melden: Ein Testlauf soll seinen
 # erfundenen Stand nie in den echten mischen.
-_EMULATOR_RE = re.compile(r"sdk_g?phone|Emulator|emu64")
+_EMULATOR_RE = re.compile(r"sdk_g?phone|SDK built for|Emulator|emu64")
 
 # A: vorproduzierte Vorlese-Stimmen, siehe build/tts_erzeugen.py. Die Kennung
 # ist ein 8-stelliger Hex-crc32 über den vorgelesenen Text (dort audio_id(),
@@ -54,6 +54,15 @@ def lan_ip():
         return "127.0.0.1"
     finally:
         s.close()
+
+
+def geraet_von(request):
+    """tablet oder handy. Fassungen bis 1.27 nennen ihr Gerät nicht; dort hilft
+    die Browser-Kennung: Android-Tablets lassen das Wort „Mobile“ weg."""
+    if request.args.get("geraet"):
+        return request.args["geraet"]
+    ua = request.headers.get("User-Agent", "")
+    return "tablet" if "Android" in ua and "AppleWebKit" in ua and "Mobile" not in ua else "handy"
 
 
 def kanal(geraet):
@@ -427,7 +436,7 @@ def build_app(security_config=None):
 
     @app.get("/version")
     def version():
-        info = version_info(request.args.get("geraet"))
+        info = version_info(geraet_von(request))
         if not info:
             return jsonify(error="noch keine APK gebaut"), 404
         return jsonify(info)
@@ -456,7 +465,7 @@ def build_app(security_config=None):
 
     @app.get("/app.apk")
     def apk():
-        _, datei, name = kanal(request.args.get("geraet"))
+        _, datei, name = kanal(geraet_von(request))
         if not datei.exists():
             return jsonify(error="keine APK vorhanden"), 404
         # as_attachment sorgt dafür, dass Android die Datei herunterlädt und

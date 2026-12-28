@@ -357,7 +357,7 @@ Ein Budgetdeckel je Lauf ist eingebaut (`--budget`).
 ## Android-App
 
 ```bash
-build/android.sh              # signierte Release-APK -> dist/MathCraft.apk
+build/android.sh              # signierte Release-APKs -> dist/MathCraft.apk und dist/MathCraft-Tablet.apk
 build/android.sh debug        # Debug-APK (erlaubt WebView-Fernsteuerung)
 build/android.sh install      # bauen und auf ein angeschlossenes Geraet spielen
 ```
@@ -390,6 +390,27 @@ keytool -genkeypair -v -keystore ~/.keystores/mathcraft.jks \
 | `versionCode` | zählt `build/android.sh` bei jedem Release automatisch hoch |
 
 ---
+
+## Zwei Apps: Handy und Tablet
+
+Ab 1.28 entstehen aus einem Kern zwei Apps mit derselben Kennung und Signatur, der Lernstand bleibt beim Wechsel erhalten.
+Aufgaben, Auswahl, Bewertung und Abgleich stehen in `src/app.html`; die Tablet-Fassung ersetzt mit `src/tablet.js` und
+`src/tablet.css` nur die Ansichten (Querformat, ohne Scrollen, Gestaltung in `entwurf/tablet/`).
+
+* **Stift:** Zahlen schreibt das Kind in das gelbe Feld, das Karoblatt daneben ist zum Ausprobieren und wird nie gelesen.
+  Die Schrift erkennt Google ML Kit auf dem Gerät (`StiftPlugin.java`, einmal WLAN zum Laden, danach offline). Gewertet wird
+  nur, was zwei Sprachmodelle gleich lesen und was vorher als „Ich lese …“ dastand; sonst wird nachgefragt.
+* **Mission:** jeden Tag Aufwärmen, neues Paket, selbst gewähltes Paket. Alle drei bringen ein Fundstück der Monats-Saison.
+* **Zeitkonto:** 15 Minuten Lernen = 30 Minuten Bildschirmzeit, höchstens 60 extra am Tag. Es zählt nur Zeit in einer
+  offenen Aufgabe mit einer Berührung in den letzten zwei Minuten, alle Geräte zusammen. Freigegeben wird von Hand; der
+  Stand steht auf der Elternseite. Die Regel steht zweimal: `KONTO` in `src/app.html` und in `tutor/abgleich.py`.
+* **Update-Kanal:** `/version?geraet=tablet` und `/app.apk?geraet=tablet` (`dist/version-tablet.json`, `dist/MathCraft-Tablet.apk`).
+* **Emulatoren** dürfen dem Heim-Dienst nichts melden; dafür gibt es die Probefassung (`MC_PROBE=1`, siehe `build/android_test.py`).
+
+```bash
+.venv/bin/python build/tablet_test.py      # jede Aufgabe im Querformat, Stift, Mission, Lösungsbilder
+.venv/bin/python build/android_test.py <apk>   # echte Schrifterkennung im Emulator (braucht websocket-client)
+```
 
 ## Updates ohne Kabel
 

@@ -40,7 +40,7 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl,
 | 2 | Bau: Flavors, `StiftPlugin`, `build.py`/`android.sh` | umsetzer | beide APKs in Probeordner | abgenommen | beide Debug-APKs; libdigitalink nur im Tablet, Querformat im Manifest |
 | 3 | App-Kern: Mission, Saison, Zeitkonto, Lernzeit | Hauptmodell | `logic_test`, `qa_test`, `klassen_test` | abgenommen | logic 292, qa 43, klassen 42, smoke 121 Pakete, geraete 22 |
 | 4 | Tablet-Oberfläche `src/tablet.js`, `src/tablet.css` + `build/tablet_test.py` | Hauptmodell | `tablet_test` | abgenommen | 86/86: 856 Pakete-Aufgaben und Denk-Check, 1280×752 und 1180×700, Fotos gesichtet |
-| 5 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | offen | |
+| 5 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | abgenommen | 2 Blocker (Wertung vor dem Sehen, Handballen vor dem Stift) und 8 Hinweise behoben; neue Prüfungen gegen alten Stand rot, neu 103/103 |
 | 6 | Release 1.28, Ausrollen, Nachweis am Tablet | Hauptmodell + Timo | Foto, Elternseite | offen | |
 
 ## Erkenntnisse
@@ -48,3 +48,8 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl,
 - `smoke_test` lief in 280 s nicht durch → auf sechs Prozesse verteilt, weiter alle 121 Pakete, rund 73 s.
 - Hängt der Rechner am Kabel, erkennt `build.py` die Kabel-Adresse; der Dienst lauscht auf der WLAN-Adresse.
   Beim Release `MC_SERVER` ausdrücklich setzen.
+- Echte Schrifterkennung im Emulator (`build/android_test.py`, Probefassung): 32 von 32 synthetischen Zahlen sicher und
+  richtig gelesen, 13 und 41 zählen nicht als 14. Die Schrift des Kindes ist damit noch nicht belegt.
+- Kinder setzen mitten in der Zahl ab: Nachgefragt wird erst nach 1,5 s ohne neuen Strich, sonst löschte die Nachfrage
+  eine halbe 4.
+- Offen (Entscheidung Timo): Das Zeitkonto zählt auch ohne Antwort, wenn alle zwei Minuten jemand tippt.

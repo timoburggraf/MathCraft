@@ -1535,7 +1535,8 @@ function lzAnsicht(){
   lzOffen = drin;
 }
 function lzTick(){
-  if(!lzOffen || document.hidden || Date.now() - lzBeruehrt > LZ_LEERLAUF) return;
+  const ruhe = Date.now() - lzBeruehrt;                 // unter 0: Die Uhr wurde zurückgestellt
+  if(!lzOffen || document.hidden || ruhe < 0 || ruhe > LZ_LEERLAUF) return;
   const k = tagKey(Date.now()), tage = S.zeit.tage;
   if(!tage[k]) Object.keys(tage).sort().slice(0, -LZ_TAGE).forEach(x => delete tage[x]);
   tage[k] = (tage[k] || 0) + LZ_TAKT/1000;

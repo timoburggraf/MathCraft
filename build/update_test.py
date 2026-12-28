@@ -89,6 +89,15 @@ def tablet_kanal():
                         info["versionCode"] == 1 and info["apk"] == "/app.apk" and r.data == b"HANDY"
                         and "MathCraft.apk" in r.headers.get("Content-Disposition", ""))
                     r.close()
+                # Fassungen bis 1.27 nennen ihr Gerät nicht: Dann entscheidet die Browser-Kennung.
+                ua = "Mozilla/5.0 (Linux; Android 15; Muster) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 %sSafari/537.36"
+                for wort, soll in (("", 2), ("Mobile ", 1)):
+                    kopf = {"User-Agent": ua % wort}
+                    r = c.get("/app.apk", headers=kopf)
+                    add(f"{dienst}: alte Fassung, {'Handy' if wort else 'Tablet'} an der Kennung erkannt",
+                        c.get("/version", headers=kopf).get_json()["versionCode"] == soll
+                        and r.data == (b"HANDY" if wort else b"TABLET-APK"))
+                    r.close()
 
 
 def main():

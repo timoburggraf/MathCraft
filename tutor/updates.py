@@ -35,9 +35,18 @@ def health():
 def start():
     return "MathCraft: APK unter /app.apk; private Elternseite ausschließlich über HTTPS:8792."
 
+def geraet_von():
+    """tablet oder handy. Fassungen bis 1.27 nennen ihr Gerät nicht; dort hilft
+    die Browser-Kennung: Android-Tablets lassen das Wort „Mobile“ weg."""
+    if request.args.get("geraet"):
+        return request.args["geraet"]
+    ua = request.headers.get("User-Agent", "")
+    return "tablet" if "Android" in ua and "AppleWebKit" in ua and "Mobile" not in ua else "handy"
+
+
 def kanal():
-    """(Begleitzettel, APK, Dateiname, Adresse): ?geraet=tablet, sonst Handy."""
-    if request.args.get("geraet") == "tablet":
+    """(Begleitzettel, APK, Dateiname, Adresse): siehe geraet_von()."""
+    if geraet_von() == "tablet":
         return (ROOT / "dist/version-tablet.json", ROOT / "dist/MathCraft-Tablet.apk",
                 "MathCraft-Tablet.apk", "/app.apk?geraet=tablet")
     return ROOT / "dist/version.json", ROOT / "dist/MathCraft.apk", "MathCraft.apk", "/app.apk"

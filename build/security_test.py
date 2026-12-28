@@ -244,7 +244,7 @@ class AccessTests(unittest.TestCase):
         key = self.pair()
         meldung = {"v": 1, "dev": self.dev, "name": "Alex", "erst": True, "stand": {}}
         for index, ua in enumerate(("Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64; wv)",
-                                    "Dalvik/2.1.0 (Linux; Android 9; Android SDK built for x86; sdk_phone)",
+                                    "Dalvik/2.1.0 (Linux; Android 9; Android SDK built for x86)",
                                     "Android Emulator", "Mozilla/5.0 (Linux; Android 13; emu64x)")):
             for path in ("/stand", "/sync"):
                 raw, headers = self.signed(key, path, meldung, nonce=f"{index}{path == '/sync':d}" + "0" * 30)

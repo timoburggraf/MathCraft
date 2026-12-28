@@ -60,12 +60,12 @@ def ueben(p, ab, n, xp, level=1, stars=1):
     }}""")
 
 
-def geraet(b, dienst, name):
+def geraet(b, dienst, name, app=APP):
     p = b.new_context(viewport={"width": 1280, "height": 800}, ignore_https_errors=True).new_page()
     fehler = []
     p.on("pageerror", lambda e: fehler.append(str(e)))
     T.ohne_dienst(p)
-    p.goto(APP.as_uri())
+    p.goto(app.as_uri())
     p.wait_for_timeout(400)
     p.evaluate(f"() => {{ S = freshState(); S.profile.name = {name!r}; S.avatar.name = 'Flinki'; "
                "S.avatar.getauft = true; save(); go('home'); }")
@@ -90,7 +90,7 @@ def main():
         with sync_playwright() as pw:
             b = pw.chromium.launch()
             handy, f1 = geraet(b, dienst, "Erik")
-            tablet, f2 = geraet(b, dienst, "erik ")      # Groß/Klein und Leerzeichen egal
+            tablet, f2 = geraet(b, dienst, "erik ", APP.with_name("index-tablet.html"))      # Groß/Klein und Leerzeichen egal
             fremd, f3 = geraet(b, dienst, "Tester")
 
             print("1 Handy mit Lernstand zuerst (wie Fassung 1.26: Fertigkeiten ohne Zeitstempel)")
@@ -151,6 +151,15 @@ def main():
             fremd.evaluate("() => { S.profile.name = ''; save(); }")
             abgleich(fremd)
             pruefe(stand(fremd)["nameFehlt"], "Hinweis „Name fehlt“")
+
+            print("7b Zeitkonto: Handy, Tablet und Elternseite zeigen dieselben Minuten")
+            for p, sek in ((handy, 505), (tablet, 430)):       # zusammen 935 s = 15 volle Minuten
+                p.evaluate("s => { S.zeit.tage[tagKey(Date.now())] = s; save(); }", sek)
+            abgleich(handy); abgleich(tablet); abgleich(handy)
+            k = [p.evaluate("() => [konto().min, konto().verdient]") for p in (handy, tablet)]
+            seite = dienst.get("/eltern").text
+            pruefe(k == [[15, 30], [15, 30]], "Handy und Tablet: 15 Minuten gelernt, 30 verdient", k)
+            pruefe("heute <b>15 Minuten</b> gelernt, <b>30 Minuten</b>" in seite, "Elternseite: dieselben Minuten")
 
             print("8 Tablet-Ansicht: Einstellungen zeigen den Abgleich")
             tablet.evaluate("() => go('settings')")

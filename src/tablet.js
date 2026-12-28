@@ -254,7 +254,7 @@ function tEingabeWaehlen(k){
   tEingabe = k;
   try{ localStorage.setItem("mc-eingabe", k); }catch(e){}
   if(k === "stift") stiftLaden();
-  if(TS){ TS.antwort.striche = []; TS.gelesen = null; TS.meldung = ""; }
+  if(TS){ clearTimeout(TS.uhr); TS.folge++; TS.antwort.striche = []; TS.gelesen = null; TS.meldung = ""; TS.bestaetigen = false; }
   if(SESS && !SESS.answered) SESS.typed = "";
   render();
 }
@@ -331,7 +331,7 @@ function tStrich(x, s, ab){
 let tStiftZuletzt = -1e9;
 function tStiftEinhaengen(t){
   if(STIFT.stand === "fehlt" && tEingabe === "stift") stiftLaden();
-  const z = tStand();
+  const z = tStand(); z.schreibt = false;
   for(const name of ["karo", "antwort"]){
     const c = document.getElementById(T_FELDER[name][0]); if(!c) continue;
     const f = z[name];
@@ -344,7 +344,10 @@ function tStiftEinhaengen(t){
 }
 function tSchreibbar(c, z, name){
   const f = z[name], antwort = name === "antwort";
-  let zeiger = null, strich = null;
+  let zeiger = null, strich = null, art = "";
+  // Handballen oder vom System abgebrochene Berührung: Dieser Strich war keiner.
+  const verwerfen = () => { const i = f.striche.indexOf(strich); if(i >= 0) f.striche.splice(i, 1);
+    zeiger = null; strich = null; if(antwort) z.schreibt = false; tMalen(name); };
   const punkt = e => { const r = c.getBoundingClientRect(), p = tPassung(r, f.mass);
     return [(e.clientX - r.left - p.x)/p.f, (e.clientY - r.top - p.y)/p.f, Math.round(e.timeStamp)]; };
   c.addEventListener("pointerdown", e => {
@@ -352,12 +355,13 @@ function tSchreibbar(c, z, name){
     if(e.pointerType === "pen") tStiftZuletzt = e.timeStamp;
     // Wird mit dem Stift geschrieben, ist jede Berührung daneben die Hand.
     else if(e.timeStamp - tStiftZuletzt < 60000) return;
-    if(zeiger !== null) return;
-    zeiger = e.pointerId; try{ c.setPointerCapture(zeiger); }catch(x){}
+    // Lag die Hand schon auf, übernimmt der Stift.
+    if(zeiger !== null){ if(e.pointerType === "pen" && art !== "pen") verwerfen(); else return; }
+    zeiger = e.pointerId; art = e.pointerType; try{ c.setPointerCapture(zeiger); }catch(x){}
     z.zuletzt = name;
     if(antwort){
-      clearTimeout(z.uhr); z.folge++; z.bestaetigen = false;
-      if(z.gelesen && !z.gelesen.sicher && z.gelesen.zahl !== null){ f.striche = []; tMalen(name); }   // „noch mal deutlich": neu anfangen
+      clearTimeout(z.uhr); z.folge++; z.bestaetigen = false; z.schreibt = true;
+      if(z.meldung || (z.gelesen && !z.gelesen.sicher)){ f.striche = []; tMalen(name); }   // nach einer Nachfrage neu anfangen
       if(z.meldung || z.gelesen){ z.meldung = ""; z.gelesen = null; tLiesNeu(); }
     }
     strich = [punkt(e)]; f.striche.push(strich); tStrich(c.getContext("2d"), strich, 0);
@@ -369,8 +373,9 @@ function tSchreibbar(c, z, name){
     (mehr.length ? mehr : [e]).forEach(x => strich.push(punkt(x)));
     tStrich(c.getContext("2d"), strich, ab);
   });
-  const ende = e => { if(e.pointerId !== zeiger) return; zeiger = null; strich = null;
-    if(antwort){ clearTimeout(z.uhr); z.uhr = setTimeout(tLesen, 450); } };
+  const ende = e => { if(e.pointerId !== zeiger) return;
+    if(e.type === "pointercancel") verwerfen(); else { zeiger = null; strich = null; }
+    if(antwort){ z.schreibt = false; z.letzter = performance.now(); clearTimeout(z.uhr); z.uhr = setTimeout(tLesen, 450); } };
   c.addEventListener("pointerup", ende); c.addEventListener("pointercancel", ende);
 }
 addEventListener("resize", () => { if(view.name === "session" && SESS && T_SCHREIB.has(curTask().type)){ tMalen("karo"); tMalen("antwort"); } });
@@ -391,8 +396,13 @@ function tGelesen(e){
   const a = tZahlAus(e.deutsch), b = tZahlAus(e.englisch);
   return {zahl:a !== null ? a : b, sicher:a !== null && a === b};
 }
-/* Kommt inzwischen ein neuer Strich dazu, gilt das Ergebnis nicht mehr. */
-async function tLesen(){
+/* Kommt inzwischen ein neuer Strich dazu, gilt das Ergebnis nicht mehr.
+   Nachgefragt wird erst nach T_PAUSE ohne neuen Strich: Kinder setzen mitten in
+   der Zahl ab, und eine halbe 4 ist noch keine unleserliche. sofort: ohne Warten,
+   wenn das Kind schon auf Prüfen getippt hat. */
+const T_PAUSE = 1500, T_GESEHEN = 700;
+async function tLesen(sofort){
+  if(!SESS || SESS.answered) return;
   const z = tStand(); clearTimeout(z.uhr);
   const folge = ++z.folge;                 // macht jedes noch laufende Lesen ungültig
   z.bestaetigen = false;
@@ -400,7 +410,9 @@ async function tLesen(){
   try{
     const e = await STIFT.p.lesen({striche:z.antwort.striche, breite:z.antwort.mass.w, hoehe:z.antwort.mass.h});
     if(TS !== z || z.folge !== folge) return;
-    z.gelesen = tGelesen(e || {}); z.meldung = "";
+    const g = tGelesen(e || {}), rest = T_PAUSE - (performance.now() - (z.letzter || 0));
+    if(!g.sicher && sofort !== true && rest > 0){ z.uhr = setTimeout(() => tLesen(true), rest); return; }
+    z.gelesen = g; z.meldung = ""; z.seit = performance.now();
     if(z.gelesen.zahl !== null && !z.gelesen.sicher && ++z.unklar > 1){ z.gelesen = null; z.meldung = "Das kann ich nicht sicher lesen. Nimm für diese Zahl lieber die Tasten."; }
   }catch(e){
     if(TS !== z || z.folge !== folge) return;
@@ -416,20 +428,21 @@ function tLeeren(name){
 /* Nimmt den letzten Strich weg, und zwar dort, wo zuletzt geschrieben wurde. */
 function tZurueck(){
   const z = tStand(), name = tMitStift() ? z.zuletzt : "karo"; z[name].striche.pop(); tMalen(name);
-  if(name === "antwort"){ z.gelesen = null; z.meldung = ""; tLesen(); }
+  if(name === "antwort"){ z.gelesen = null; z.meldung = ""; z.letzter = performance.now(); tLesen(); }
 }
-/* Gewertet wird nur eine sicher gelesene Zahl, die schon als „Ich lese …" da-
-   stand. Wer schneller tippt als die Erkennung, sieht sie erst und bestätigt. */
+/* Gewertet wird nur eine sicher gelesene Zahl, die lange genug als „Ich lese …"
+   dastand, um sie zu sehen. Wer schneller tippt, sieht sie erst und bestätigt. */
 async function tPruefen(){
   if(!SESS || SESS.answered) return;
-  const z = tStand(), schonDa = !!z.gelesen, step = SESS.step;
+  const z = tStand(), schonDa = !!z.gelesen && performance.now() - z.seit >= T_GESEHEN, step = SESS.step;
+  if(z.schreibt) return;                    // der Stift liegt noch auf
   if(!z.gelesen){
     if(!z.antwort.striche.length){ z.meldung = "Schreib deine Zahl in das gelbe Feld."; return tLiesNeu(); }
-    await tLesen();
+    await tLesen(true);
   }
   if(TS !== z || SESS !== z.sess || SESS.i !== z.i || SESS.step !== step || SESS.answered) return;
   if(!z.gelesen || !z.gelesen.sicher) return;
-  if(!schonDa){ z.bestaetigen = true; return tLiesNeu(); }
+  if(!schonDa){ if(!z.bestaetigen){ z.bestaetigen = true; z.seit = performance.now(); } return tLiesNeu(); }
   SESS.typed = z.gelesen.zahl.replace(/^0+(?=\d)/, "");
   curTask().type === "mehrschritt" ? checkStep() : checkZahl();
 }
@@ -458,7 +471,7 @@ function tRueck(t){
   const z = tStand(), ok = SESS.lastOk, schritt = t.type === "mehrschritt" ? t.steps[SESS.step] : t;
   const dort = z.antwort.striche.length ? `<canvas id="tcanvas"></canvas>` : `<b class="tgetippt" style="color:${ok ? "var(--teal)" : "var(--amber)"}">${esc(SESS.typed)}</b>`;
   const loesung = t.type === "mehrschritt" ? (ok ? t.steps : t.steps.slice(0, SESS.step + 1)).map(x => `${esc(x.q)} <b>${fmtNum(x.a)}</b>`).join("<br>")
-    : `${ok ? "Richtig ist" : "Es sind"} <b>${fmtNum(t.a)}</b>.${!ok && tHatWeg(t) ? " Schau links, da siehst du es." : ""}`;
+    : `Richtig ist <b>${fmtNum(t.a)}</b>.${!ok && tHatWeg(t) ? " Schau links, da siehst du es." : ""}`;
   return `<div class="tfeld${ok ? " gut" : ""}"><div class="blatt antwort"><em>Deine Antwort</em>${dort}</div>
     <div class="rueck">${begleiterAktiv() ? `<img src="${avatarImg(ok ? "jubelt" : "gruebelt")}" alt="">` : ""}
       <div>${feedback(t, loesung, ok ? "" : tBefund(SESS.typed, schritt.a, t))}</div></div>

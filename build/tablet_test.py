@@ -113,18 +113,20 @@ def aufgaben(b, w, h, eingabe, dc):
 def stift(b):
     print("Stift")
     s = seite(b); s.evaluate(ZAHL); liest(s, ["14", "1 4"]); strich(s, n=2)
-    s.wait_for_timeout(600); z = stand(s); t("„Ich lese 14“ steht da", "Ich lese" in z["meldung"] and "14" in z["meldung"] and not z["fertig"], z); foto(s, "stift_gelesen")
+    s.wait_for_timeout(1400); z = stand(s); t("„Ich lese 14“ steht da", "Ich lese" in z["meldung"] and "14" in z["meldung"] and not z["fertig"], z); foto(s, "stift_gelesen")
     g = s.evaluate("GELESEN.at(-1)"); t("Übergeben werden Striche mit Zeit und Blattgröße", len(g["striche"]) == 2 and len(g["striche"][0][0]) == 3 and g["breite"] > 250, g["breite"])
     s.click("#tpruef"); z = stand(s); t("14 zählt als richtig", z["fertig"] and z["ok"], z); foto(s, "stift_richtig")
 
-    s = seite(b); s.evaluate(ZAHL); liest(s, ["13"]); strich(s); s.wait_for_timeout(600); s.click("#tpruef"); z = stand(s)
+    s = seite(b); s.evaluate(ZAHL); liest(s, ["13"]); strich(s); s.wait_for_timeout(1400); s.click("#tpruef"); z = stand(s)
     t("13 zählt nicht als richtig", z["fertig"] and not z["ok"], z); foto(s, "stift_falsch")
     t("Rückmeldung ist lieb und nennt die Lösung", "eins daneben" in s.inner_text(".rueck") and "14" in s.inner_text(".rueck"), s.inner_text(".rueck"))
 
-    s = seite(b); s.evaluate(ZAHL); liest(s, ["14"], ["19"]); strich(s); s.wait_for_timeout(600); s.click("#tpruef"); z = stand(s)
+    s = seite(b); s.evaluate(ZAHL); liest(s, ["14"], ["19"]); strich(s); s.wait_for_timeout(700)
+    t("Beim Absetzen mitten in der Zahl kommt noch keine Nachfrage", stand(s)["meldung"].strip() == "" and s.evaluate("TS.antwort.striche.length") == 1, stand(s))
+    s.wait_for_timeout(1100); s.click("#tpruef"); z = stand(s)
     t("Uneinige Lesarten: Nachfrage statt Wertung", not z["fertig"] and "deutlich" in z["meldung"] and z["w"] == 0, z); foto(s, "stift_unklar")
     strich(s); t("Danach beginnt die Zahl neu", s.evaluate("TS.antwort.striche.length") == 1)
-    s.wait_for_timeout(600); z = stand(s); t("Beim zweiten Mal werden die Tasten angeboten", "Tasten" in z["meldung"] and not z["fertig"], z)
+    s.wait_for_timeout(1800); z = stand(s); t("Beim zweiten Mal werden die Tasten angeboten", "Tasten" in z["meldung"] and not z["fertig"], z)
     r = s.evaluate("""() => { const f = (d, e) => JSON.stringify(tGelesen({deutsch:d, englisch:e}));
       return {a:f(['l4'],['14']), b:f(['O'],['0']), c:f(['Haus'],['14']), d:f(['Haus'],['x']), e:f(['1.000'],['1000']), f:f([],['5'])}; }""")
     t("Ähnliche Zeichen gelten als Ziffern", r["a"] == '{"zahl":"14","sicher":true}' and r["b"] == '{"zahl":"0","sicher":true}' and r["e"] == '{"zahl":"1000","sicher":true}', r)
@@ -132,12 +134,12 @@ def stift(b):
     # Ob nachgefragt wird, darf nicht davon abhängen, ob eine Lesart stimmt.
     a = []
     for de, en in ((["14"], ["19"]), (["12"], ["19"])):
-        s = seite(b); s.evaluate(ZAHL); liest(s, de, en); strich(s); s.wait_for_timeout(600); a.append(s.evaluate("[TS.gelesen.sicher, !!TS.meldung]"))
+        s = seite(b); s.evaluate(ZAHL); liest(s, de, en); strich(s); s.wait_for_timeout(1800); a.append(s.evaluate("[TS.gelesen.sicher, !!TS.meldung]"))
     t("Die Nachfrage verrät die Lösung nicht", a[0] == a[1], a)
 
     s = seite(b); s.evaluate(ZAHL); liest(s, ["13"]); strich(s); s.click("#tpruef"); s.wait_for_timeout(100); z = stand(s)
     t("Zu schnell geprüft: erst zeigen, nicht werten", not z["fertig"] and "noch mal auf Prüfen" in z["meldung"], z)
-    s.click("#tpruef"); t("Beim zweiten Tippen wird gewertet", stand(s)["fertig"])
+    s.wait_for_timeout(800); s.click("#tpruef"); t("Beim zweiten Tippen wird gewertet", stand(s)["fertig"])
 
     s = seite(b); s.evaluate(ZAHL); s.click("#tpruef"); z = stand(s); t("Leeres Feld wird nicht gewertet", not z["fertig"] and z["w"] == 0, z)
     n = s.evaluate("GELESEN.length"); strich(s, "#tkaro", 3); s.wait_for_timeout(600)
@@ -151,9 +153,31 @@ def stift(b):
     s = seite(b); s.evaluate("() => { const u = DATA.units.find(u => u.tasks.some(t => t.type === 'mehrschritt' && t.steps.length > 1)); const t = u.tasks.find(t => t.type === 'mehrschritt' && t.steps.length > 1); beginSession({kind:'unit', unitId:u.id, title:u.title, tasks:[Object.assign({}, t, {skill:u.skill})]}); }")
     w = s.evaluate("curTask().steps.map(x => String(x.a))"); strich(s, "#tkaro"); foto(s, "schritte")
     for i, a in enumerate(w):
-        liest(s, [a]); strich(s); s.wait_for_timeout(600); s.click("#tpruef")
+        liest(s, [a]); strich(s); s.wait_for_timeout(1400); s.click("#tpruef")
         if i == 0: t("Nächster Schritt: Antwortfeld leer, Karoblatt bleibt", s.evaluate("TS.antwort.striche.length === 0 && TS.karo.striche.length === 1 && SESS.step === 1"))
     t("Alle Schritte richtig", stand(s)["ok"], stand(s))
+
+    # Funde der Gegenprüfung vom 28.12.2026
+    s = seite(b); s.evaluate(ZAHL); liest(s, ["13"]); strich(s); s.wait_for_function("!!TS.gelesen"); s.click("#tpruef"); z = stand(s)
+    t("Prüfen im selben Moment wie die Anzeige wertet noch nicht", not z["fertig"] and "noch mal auf Prüfen" in z["meldung"], z)
+    ZEIGER = """a => { const c = document.getElementById('tcanvas'), r = c.getBoundingClientRect();
+      a.forEach(([typ, art, id, x, y]) => c.dispatchEvent(new PointerEvent('pointer' + typ, {pointerType:art, pointerId:id, clientX:r.left + x, clientY:r.top + y, bubbles:true, cancelable:true}))); }"""
+    HAND, STIFT = [["down", "touch", 5, 200, 400], ["move", "touch", 5, 205, 404]], [["down", "pen", 9, 90, 100], ["move", "pen", 9, 92, 160], ["up", "pen", 9, 92, 220]]
+    s = seite(b); s.evaluate(ZAHL); s.evaluate(ZEIGER, HAND + STIFT + [["up", "touch", 5, 205, 404]])
+    r = s.evaluate("TS.antwort.striche.map(x => Math.round(x[0][0]))"); t("Hand liegt vor dem Stift auf: Nur der Stift schreibt", r == [90], r)
+    s = seite(b); s.evaluate(ZAHL); s.evaluate(ZEIGER, STIFT + HAND + [["up", "touch", 5, 205, 404]])
+    r = s.evaluate("TS.antwort.striche.length"); t("Hand nach dem Stift schreibt nicht", r == 1, r)
+    s = seite(b); s.evaluate(ZAHL); s.evaluate(ZEIGER, HAND + [["cancel", "touch", 5, 205, 404]])
+    t("Vom System abgebrochene Berührung hinterlässt nichts", s.evaluate("TS.antwort.striche.length") == 0)
+    s = seite(b); s.evaluate(ZAHL); s.evaluate(ZEIGER, STIFT[:2]); s.evaluate("tPruefen()"); s.wait_for_timeout(200)
+    t("Prüfen mitten im Strich tut nichts", s.evaluate("!TS.gelesen && !SESS.answered && !TS.bestaetigen"))
+    s = seite(b); s.evaluate(ZAHL); s.evaluate("() => { const l = STIFT.p.lesen; STIFT.p.lesen = async o => { await new Promise(r => setTimeout(r, 500)); return l(o); }; }")
+    strich(s); s.wait_for_timeout(600); s.evaluate("tEingabeWaehlen('tasten'); tEingabeWaehlen('stift')"); s.wait_for_timeout(800)
+    t("Wechsel Stift, Tasten, Stift: kein altes Ergebnis im leeren Feld", s.evaluate("!TS.gelesen && !TS.antwort.striche.length"))
+    s = seite(b); s.evaluate(ZAHL); liest(s, ["Haus"]); strich(s); s.wait_for_timeout(1900); strich(s)
+    t("Nach „schreib größer“ beginnt die Zahl neu", s.evaluate("TS.antwort.striche.length") == 1)
+    s = seite(b); s.evaluate(ZAHL); strich(s); s.evaluate("SESS = null; go('home')"); s.wait_for_timeout(700); t("Beenden gleich nach dem Schreiben: kein Skriptfehler", not s.fehler, s.fehler)
+
     s = seite(b, stift=False); s.evaluate(ZAHL); t("Ohne Schrifterkennung gibt es Tasten", s.locator(".pad").count() == 1)
 
     s = seite(b); s.evaluate("dcOeffnen()"); foto(s, "denkcheck_start"); s.evaluate("dcLos('A')"); m = s.evaluate(MASS); t("Denk-Check startet", s.evaluate("SESS.kind") == "denkcheck" and not m, m); foto(s, "denkcheck")
@@ -178,6 +202,32 @@ def weg(b):
         s.evaluate("""typ => { const u = DATA.units.find(u => u.tasks.some(t => t.type === typ)), t = u.tasks.find(t => t.type === typ);
           beginSession({kind:'unit', unitId:u.id, title:u.title, intro:u.intro, tasks:[Object.assign({}, t, {skill:u.skill})]}); }""", typ); s.wait_for_timeout(60); foto(s, f"typ_{typ}")
 
+def lernzeit(b):
+    """Die Uhr der Seite wird gestellt, damit Minuten nicht wirklich vergehen müssen."""
+    print("Lernzeit")
+    s = b.new_context(viewport={"width": 1280, "height": 752}).new_page(); s.fehler = []
+    s.add_init_script(ERSATZ); s.clock.install(time="2026-12-28T15:00:00"); s.goto(SEITE.as_uri()); s.clock.run_for(500)
+    s.evaluate(FERTIG); sek = lambda tag="2026-12-28": s.evaluate("t => S.zeit.tage[t] || 0", tag)
+    tipp = lambda: s.evaluate("document.dispatchEvent(new Event('pointerdown'))")
+    s.clock.run_for(60000); t("Auf der Startseite zählt nichts", sek() == 0, sek())
+    s.evaluate(ZAHL)
+    for _ in range(6): tipp(); s.clock.run_for(60000)
+    t("Sechs Minuten in der Aufgabe zählen als sechs Minuten", 355 <= sek() <= 365, sek())
+    tipp(); a = sek(); s.clock.run_for(600000); t("Weggelegt: nach zwei Minuten ist Schluss", 115 <= sek() - a <= 125, sek() - a)
+    s.evaluate("Object.defineProperty(document, 'hidden', {value:true, configurable:true})"); tipp(); a = sek(); s.clock.run_for(60000)
+    t("Im Hintergrund zählt nichts", sek() == a); s.evaluate("Object.defineProperty(document, 'hidden', {value:false, configurable:true})")
+    s.evaluate("lzBeruehrt = Date.now() + 3600000"); a = sek(); s.clock.run_for(60000); t("Zurückgestellte Uhr zählt nicht endlos", sek() == a, sek() - a)
+    r = s.evaluate("() => [899, 900, 1799, 1800, 5400].map(x => { S.zeit.tage[tagKey(Date.now())] = x; const k = konto(); return [k.min, k.verdient, k.voll]; })")
+    t("Konto an den Grenzen", r == [[14, 0, False], [15, 30, False], [29, 30, False], [30, 60, True], [90, 60, True]], r)
+
+def tageswechsel(b):
+    print("Tageswechsel")
+    s = b.new_context(viewport={"width": 1280, "height": 752}).new_page(); s.fehler = []
+    s.add_init_script(ERSATZ); s.clock.install(time="2026-12-28T23:59:00"); s.goto(SEITE.as_uri()); s.clock.run_for(500)
+    s.evaluate(FERTIG); s.evaluate(ZAHL); s.clock.run_for(100000)
+    r = s.evaluate("S.zeit.tage"); t("Über Mitternacht zählt jeder Tag für sich", 50 <= r.get("2026-12-28", 0) <= 60 and 35 <= r.get("2026-12-29", 0) <= 45, r)
+    t("Neuer Tag: neue Mission", s.evaluate("mission().bits") == 0)
+
 def mission(b):
     print("Mission und Ergebnis")
     s = seite(b, vorher=GESPIELT); s.click(".tmission .los"); t("Mission startet das neue Paket", s.evaluate("SESS && SESS.kind === 'unit' && !SESS.wahl"))
@@ -191,7 +241,7 @@ def mission(b):
     t("kein Fehler im Skript", not s.fehler, s.fehler)
 
 TEILE = [(seiten, *g) for g in GROESSEN] + [(aufgaben, *g, e, dc) for g in GROESSEN for e in ("stift", "tasten") for dc in (False, True)] \
-      + [(stift,), (weg,), (mission,)]
+      + [(stift,), (weg,), (lernzeit,), (tageswechsel,), (mission,)]
 
 def teil(i):
     """Ein Teil im eigenen Prozess mit eigenem Browser. Liefert Ausgabe, bestanden, gescheitert."""
