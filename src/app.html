@@ -838,12 +838,18 @@ let gespeichert = 0;             // zählt jede Änderung; der Abgleich erkennt 
    Stand des jetzigen nie überschreiben: KIND_AKTIV sagt, wessen Stand unter KEY liegt. */
 const KIND_AKTIV = KEY + ".aktiv", KIND_ABLAGE = KEY + ".kind.";
 let aktiv = "";
+/* Gehört der Speicher inzwischen einem anderen Kind? Dann neu laden statt schreiben. */
+function fremdesFenster(){
+  const dort = localStorage.getItem(KIND_AKTIV);
+  if(!aktiv || !dort || dort === aktiv) return false;
+  WECHSEL = true; location.reload();
+  return true;
+}
 const save = () => {
   if(WECHSEL) return;
   gespeichert++;
   try{
-    const dort = localStorage.getItem(KIND_AKTIV);
-    if(aktiv && dort && dort !== aktiv){ WECHSEL = true; location.reload(); return; }
+    if(fremdesFenster()) return;
     if(aktiv !== S.dev){ localStorage.setItem(KIND_AKTIV, S.dev); aktiv = S.dev; }
     localStorage.setItem(KEY, JSON.stringify(S));
   }catch(e){}
@@ -1796,7 +1802,7 @@ function kinderHier(){
 /* Erst den jetzigen Stand ablegen und zurücklesen, dann den anderen holen.
    Klappt das Ablegen nicht, bleibt alles, wie es ist. */
 function kindWechsel(dev, name){
-  if(WECHSEL || view.name === "session") return false;
+  if(WECHSEL || view.name === "session" || fremdesFenster()) return false;
   const alt = JSON.stringify(S), ablage = KIND_ABLAGE + S.dev;
   let neu;
   try{
@@ -1846,11 +1852,12 @@ function kindUmbenennen(){
   const hatStand = !!S.sync.basis || S.profile.xp > 0 || Object.keys(S.skills).length > 0;
   if(!S.sync.name && hatStand) S.sync.name = S.profile.name;
   S.profile.name = kindFrage; kindFrage = "";
-  S.sync.umbenannt = hatStand && !gleicherName(S.sync.name, S.profile.name);
+  // Eine schon gemeldete Umbenennung kann angenommen sein, ohne dass die Antwort ankam: dann ist auch der Rückweg eine.
+  S.sync.umbenannt = hatStand && ((S.sync.umbenannt && !!S.sync.basis) || !gleicherName(S.sync.name, S.profile.name));
   save(); render(); syncStand(true).catch(() => {});
 }
 function kindNameZurueck(){
-  S.profile.name = S.sync.name; S.sync.umbenannt = false; STAND.kind = false;
+  S.profile.name = S.sync.name; S.sync.umbenannt = !!S.sync.basis; STAND.kind = false;
   save(); render(); syncStand(true).catch(() => {});
 }
 

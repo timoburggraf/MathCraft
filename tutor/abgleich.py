@@ -554,6 +554,9 @@ def _zuordnen(ordner, gid, hash_, umbenannt):
     Ein unlesbarer fremder Bestand bricht ab; ohne ihn ist nichts zu beweisen."""
     ziel = ordner / f"{hash_}.json"
     bestand = stand_lesen(ziel)
+    if bestand.get("zu", hash_) != hash_:       # Umzug nach einer Umbenennung abgebrochen: nachholen
+        ziel.replace(ordner / f"{bestand['zu']}.json")
+        bestand = leer()
     if gid in bestand["geraete"]:
         return ziel, bestand, ziel
     heimat = []
@@ -577,7 +580,8 @@ def _zuordnen(ordner, gid, hash_, umbenannt):
     for g in b["geraete"].values():
         g.setdefault("name", b["ur"])      # die übrigen Geräte dürfen beim alten Namen bleiben
     fremd = hashlib.sha256(f"umbenannt:{b['ur']}:{gid}".encode("utf-8")).hexdigest()
-    return datei, b, ziel if hash_ == b["ur"] else ordner / f"{fremd}.json"
+    b["zu"] = hash_ if hash_ == b["ur"] else fremd      # steht im Bestand, falls der Umzug abbricht
+    return datei, b, ordner / f"{b['zu']}.json"
 
 
 def stand_aufnehmen(home, m, jetzt=None):

@@ -106,6 +106,12 @@ def ablauf(fassung):
             nennen(alex, "Lexi"); alex.click("button:has-text('Nein, Alex heißt jetzt Lexi')"); alex.wait_for_timeout(700)
             G.ueben(alex, 40, 1, 10, level=1); G.abgleich(alex); G.abgleich(zweit)
             t("Umbenannt: derselbe Stand, beide Geräte gleich", alex.evaluate(XP) == zweit.evaluate(XP) == 910, [alex.evaluate(XP), zweit.evaluate(XP)])
+            # Umbenennung angenommen, Antwort verloren, sofort zurückbenannt
+            r = alex.evaluate("""async () => { const b = syncBericht(); b.name = 'Zoe'; b.umbenannt = true; S.sync.umbenannt = true;
+              S.profile.name = 'Zoe'; const a = await privateRequest('/stand', b); return a.status; }""")
+            nennen(alex, "Lexi"); alex.click("button:has-text('Nein, Zoe heißt jetzt Lexi')"); alex.wait_for_timeout(700)
+            t("Antwort verloren und zurückbenannt: nicht ausgesperrt", r == 200 and alex.evaluate("() => !STAND.kind && !S.sync.umbenannt && S.sync.name === 'Lexi'"), [r, alex.evaluate("() => [STAND, S.sync.name]")])
+
             lexi, f4 = G.geraet(b, dienst, "Lexi", app); G.abgleich(lexi)
             t("Ein neues Gerät mit diesem Namen bekommt nicht Alex' Stand", lexi.evaluate(XP) == 0, lexi.evaluate(XP))
             neu_alex, f5 = G.geraet(b, dienst, "Alex", app); G.ueben(neu_alex, 0, 1, 25); G.abgleich(neu_alex); G.abgleich(alex)
@@ -131,6 +137,12 @@ def ablauf(fassung):
             f_b.evaluate("() => { S.settings.sound = false; save(); }"); f_b.wait_for_timeout(600)
             r = [f_b.evaluate("() => [S.profile.name, S.profile.xp]"), f_a.evaluate("() => JSON.parse(localStorage.getItem(KEY)).profile.xp"), f_a.evaluate("() => kinderHier().map(k => [k.name, k.xp])")]
             t("Zweites Fenster überschreibt das neue Kind nicht", r == [["Bea", 77], 77, [["Alex", 100]]], r)
+            f_c = f_a.context.new_page(); T.ohne_dienst(f_c); f_c.goto(app.as_uri()); f_c.wait_for_timeout(300)
+            f_a.evaluate("() => kindWechsel(kinderHier()[0].dev)"); f_a.wait_for_timeout(600)      # jetzt spielt Alex, Fenster 3 zeigt Bea
+            f_c.evaluate("() => kindWechsel('', 'Alex')"); f_c.wait_for_timeout(600)
+            r = [f_c.evaluate("() => [S.profile.name, S.profile.xp]"), f_c.evaluate("() => kinderHier().map(k => [k.name, k.xp])")]
+            t("Auch wechseln kann ein veraltetes Fenster nicht", r == [["Alex", 100], [["Bea", 77]]], r)
+            f_a.evaluate("() => kindWechsel(kinderHier()[0].dev)"); f_a.wait_for_timeout(600)
             r = f_a.evaluate("""() => { const s = Storage.prototype.setItem, d = kinderHier()[0].dev; let n = 0;
               Storage.prototype.setItem = function(k, v){ if(k === KEY && !n++) throw new Error('voll'); return s.call(this, k, v); };
               const ok = kindWechsel(d); Storage.prototype.setItem = s; save();

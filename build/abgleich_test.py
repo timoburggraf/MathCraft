@@ -466,6 +466,23 @@ def nach_umbenennung():
           nimm("a1", "Alex", 900, True), nimm("c5", "Bea", 9, True), nimm("c5", "Cleo", 9),
           nimm("a1", "Dora", 901, True), nimm("a2", "Dora", 6, True), len(list((home / "stand").glob("*.json")))]
     return r
+def abbruch():
+    """Der Dienst bricht zwischen Schreiben und Umziehen ab."""
+    import tempfile as _tf
+    from unittest.mock import patch
+    home = Path(_tf.mkdtemp())
+    nimm = lambda dev, name, xp, u=False: abgleich.stand_aufnehmen(home, {"v": 1, "dev": dev * 8, "name": name, "umbenannt": u,
+                                                                         "eigen": {"xp": xp}, "stand": {}})["profile"]["xp"]
+    r = [nimm("a1", "Alex", 900), nimm("a2", "Alex", 5)]
+    echt = Path.replace
+    def bricht(self, ziel):
+        if self.suffix == ".json": raise OSError("abgebrochen")
+        return echt(self, ziel)
+    with patch.object(Path, "replace", bricht):
+        try: nimm("a1", "Bea", 900, True)
+        except OSError: r.append("abgebrochen")
+    return r + [nimm("b3", "Alex", 7), nimm("a1", "Bea", 900, True), nimm("a2", "Alex", 6)]
+pruefe_f(lambda: abbruch() == [900, 905, "abgebrochen", 7, 905, 906], "Abgebrochener Umzug wird nachgeholt, nichts vermischt")
 def zurueck():
     import tempfile as _tf
     home = Path(_tf.mkdtemp())
