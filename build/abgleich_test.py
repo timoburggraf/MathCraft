@@ -429,6 +429,29 @@ pruefe_f(lambda: konto(450, 450)["min"] == 15 and konto(450, 450)["geraete"] == 
 pruefe_f(lambda: konto(59, 59)["min"] == 1, "erst summieren, dann abrunden")
 pruefe_f(lambda: abgleich.zeitkonto(abgleich.leer(), T0)["min"] == 0, "leerer Bestand")
 
+print("\nTrennung der Kinder")
+def zuordnung():
+    import tempfile as _tf
+    home = Path(_tf.mkdtemp())
+    def m(dev, name, xp, **mehr):
+        return dict({"v": 1, "dev": dev * 8, "name": name, "erst": True, "eigen": {"xp": xp}, "stand": {}}, **mehr)
+    def nimm(*a, **k):
+        try: return abgleich.stand_aufnehmen(home, m(*a, **k))["profile"]["xp"]
+        except abgleich.AnderesKind: return "anderes Kind"
+        except RuntimeError: return "unlesbar"
+    r = [nimm("a1", "Alex", 900), nimm("b2", "Bea", 40),
+         nimm("a1", "Bea", 900), nimm("b2", "Bea", 40),                 # der Fehler vom 28.12.2026
+         nimm("a1", "Bea", 900, umbenannt=True), nimm("a1", "Neu", 900),  # vergeben / ohne Ansage
+         nimm("a1", "Neu", 900, umbenannt="ja"),
+         nimm("a1", "Lexi", 905, umbenannt=True), nimm("a1", "lexi ", 906), nimm("a1", "Alex", 907),
+         nimm("c3", "Lexi", 1), nimm("c3", "Alex", 1)]
+    for d in (home / "stand").glob("*.json"):
+        if "b2" * 8 in d.read_text(): d.write_text("{kaputt")
+    r += [nimm("a1", "Alex", 907), nimm("d4", "Dora", 5)]
+    return r
+pruefe_f(lambda: zuordnung() == [900, 40, "anderes Kind", 40, "anderes Kind", "anderes Kind", "anderes Kind",
+                                 905, 906, 907, 1, "anderes Kind", 907, "unlesbar"], "Gerät bleibt bei seinem Kind")
+
 print()
 print(f"{N - len(FEHLER)}/{N} Prüfungen bestanden")
 sys.exit(1 if FEHLER else 0)

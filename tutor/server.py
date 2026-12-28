@@ -277,6 +277,8 @@ def build_app(security_config=None):
             antwort = abgleich.stand_aufnehmen(access.home, d)
         except abgleich.NameFehlt:
             return jsonify(error="Spielername fehlt"), 409
+        except abgleich.AnderesKind:
+            return jsonify(error="Dieses Gerät gehört zu einem anderen Kind", grund="kind"), 409
         except (ValueError, TypeError, OverflowError, RecursionError, AttributeError, KeyError):
             return jsonify(error="Meldung unbrauchbar"), 400
         except (OSError, RuntimeError):

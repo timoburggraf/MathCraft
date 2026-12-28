@@ -179,10 +179,15 @@ Tagen ohne Nachschub da:
 .venv/bin/python build/generate_units.py --seed --klasse 4  # mit Claude, kostet Guthaben
 ```
 
-> Der Lernstand hängt am Gerät. Zwei Kinder auf **einem** Gerät teilen sich
-> heute noch einen Fortschritt — für zwei Kinder braucht es zwei Geräte oder
-> zwei Browser-Profile. Auf der Elternseite lassen sich die Geräte dann
-> getrennt auswerten.
+### Getrennte Spielstände
+
+Jedes Kind hat einen eigenen Spielstand, auch auf einem gemeinsamen Gerät: „Mehr“ bzw. Einstellungen → **Wer spielt?**
+Bei einem neuen Namen fragt die App, ob das ein anderes Kind ist. Dann legt sie den jetzigen Stand ab und beginnt einen
+eigenen mit eigener Gerätekennung; die Eltern verbinden ihn einmal über die Elternseite. Zurückwechseln geht mit einem Tipp.
+
+Der Heim-Dienst sichert das ab (`_zuordnen` in `tutor/abgleich.py`): Beim ersten Kontakt entscheidet der Name, danach
+bleibt ein Gerät bei seinem Kind. Meldet es sich unter einem anderen Namen, antwortet er mit 409 und nimmt nichts an.
+Heißt ein Kind nur anders, sagt die App das ausdrücklich dazu; ein *neues* Gerät richtet man dann mit dem alten Namen ein.
 
 ---
 
@@ -408,6 +413,7 @@ Aufgaben, Auswahl, Bewertung und Abgleich stehen in `src/app.html`; die Tablet-F
 * **Emulatoren** dürfen dem Heim-Dienst nichts melden; dafür gibt es die Probefassung (`MC_PROBE=1`, siehe `build/android_test.py`).
 
 ```bash
+.venv/bin/python build/kinder_test.py      # zwei Kinder, getrennte Spielstände, gegen einen Wegwerf-Dienst
 .venv/bin/python build/tablet_test.py      # jede Aufgabe im Querformat, Stift, Mission, Lösungsbilder
 .venv/bin/python build/android_test.py <apk>   # echte Schrifterkennung im Emulator (braucht websocket-client)
 ```

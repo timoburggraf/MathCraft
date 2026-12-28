@@ -80,6 +80,10 @@ class NameFehlt(StandFehler):
     """Ohne Spielernamen kein Abgleich -> 409."""
 
 
+class AnderesKind(Exception):
+    """Das Gerät gehört schon zum Stand eines anderen Kindes -> 409."""
+
+
 class NichtMitgezaehlt(Exception):
     """Gerät ist auf der Elternseite ausgeblendet -> 409."""
 
@@ -533,13 +537,44 @@ def stand_lesen(pfad):
         return leer()
 
 
+def _zuordnen(ordner, gid, hash_, umbenannt):
+    """(Datei, Bestand) des Kindes, zu dem dieses Gerät gehört.
+
+    Beim ersten Kontakt entscheidet der Spielername, danach die Bindung: Ein
+    Gerät bleibt in dem Bestand, in dem seine Kennung steht. Meldet es sich
+    unter einem anderen Namen, wird nichts angenommen — sonst flösse der Stand
+    des einen Kindes in den des anderen (nachgestellt am 28.12.2026). Ausnahme:
+    Die App sagt ausdrücklich, dass nur der Name wechselt (umbenannt), und
+    niemand sonst heißt so. Ein neues Gerät mit diesem Namen beginnt trotzdem
+    einen eigenen Stand: lieber einmal getrennt als je vermischt.
+    Ein unlesbarer fremder Bestand bricht ab; ohne ihn ist nichts zu beweisen."""
+    ziel = ordner / f"{hash_}.json"
+    bestand = stand_lesen(ziel)
+    if gid in bestand["geraete"]:
+        return ziel, bestand
+    heimat = []
+    for datei in sorted(ordner.glob("*.json")):
+        if datei != ziel:
+            b = stand_lesen(datei)
+            if gid in b["geraete"]:
+                heimat.append((datei, b))
+    if not heimat:
+        return ziel, bestand
+    for datei, b in heimat:
+        if b["geraete"][gid].get("name") == hash_:      # Umbenennung schon angenommen
+            return datei, b
+    if umbenannt and not ziel.exists():
+        return heimat[0]
+    raise AnderesKind("Name vergeben" if umbenannt else "anderes Kind")
+
+
 def stand_aufnehmen(home, m, jetzt=None):
     """Prüft den Namen, führt die Meldung zusammen und schreibt den Bestand atomar.
 
     Vor dem ersten Kontakt eines Geräts wird seine Meldung unverändert
     abgelegt, außerdem der Bestand einmal am Tag — so lässt sich jeder
     Abgleich zurückverfolgen und notfalls rückgängig machen.
-    Fehler: NameFehlt (409); kaputte Meldung StandFehler/ValueError/TypeError/
+    Fehler: NameFehlt und AnderesKind (409); kaputte Meldung StandFehler/ValueError/TypeError/
     OverflowError/RecursionError (400, vor jedem Schreiben); ein unlesbarer
     Bestand wirft RuntimeError — nicht still neu anfangen."""
     if not isinstance(m, dict):
@@ -558,20 +593,20 @@ def stand_aufnehmen(home, m, jetzt=None):
         sperre = os.open(ordner / ".sperre", os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(sperre, fcntl.LOCK_EX)
-            datei = ordner / f"{hash_}.json"
             try:
-                bestand = stand_lesen(datei)
-            except ValueError as e:
+                datei, bestand = _zuordnen(ordner, str(m.get("dev")), hash_, m.get("umbenannt") is True)
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
                 raise RuntimeError("gemeinsamer Stand unlesbar") from e
             neu, ergebnis = aufnehmen(bestand, m, jetzt_ms)   # prüft die Meldung vor jedem Schreiben
             gid = m["dev"]
+            neu["geraete"][gid]["name"] = hash_
             stempel = jetzt.strftime("%Y-%m-%d_%H%M%S")
             if gid not in bestand.get("geraete", {}) \
                     and len(list(sicherung.glob("*_erstmeldung_*"))) < MAX_SICHERUNG_ERST:
                 # Z1: der Würfelfuchs-Name verlässt das Gerät nie — auch nicht in eine Sicherung.
                 _sicher_schreiben(sicherung / f"{stempel}_erstmeldung_{gid}.json",
                                   {k: v for k, v in m.items() if k != "avatar"})
-            tages = sicherung / f"bestand_{hash_[:12]}_{jetzt:%Y-%m-%d}.json"
+            tages = sicherung / f"bestand_{datei.stem[:12]}_{jetzt:%Y-%m-%d}.json"
             if datei.exists() and not tages.exists():
                 _sicher_schreiben(tages, bestand)
             _sicher_schreiben(datei, neu)

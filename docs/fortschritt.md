@@ -43,6 +43,15 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl,
 | 5 | Gegenprüfung | pruefer | BLOCKER = 0 nach Nacharbeit | abgenommen | 2 Blocker (Wertung vor dem Sehen, Handballen vor dem Stift) und 8 Hinweise behoben; neue Prüfungen gegen alten Stand rot, neu 103/103 |
 | 6 | Release 1.28, Ausrollen, Nachweis am Tablet | Hauptmodell + Timo | Foto, Elternseite | offen | |
 
+## Nachtrag 1.29: Spielstände der Kinder trennen (Auftrag Timo, 28.12.2026)
+
+Fehler (nachgestellt): Ein Gerät mit fremdem Fortschritt, umbenannt auf den Namen eines anderen Kindes, schrieb seinen Stand
+in dessen Konto. Fertig, wenn: `build/kinder_test.py` grün (Handy und Tablet, echter Dienst), Gegenprüfung ohne Blocker,
+1.29 ausgerollt und auf dem Tablet. Entscheidungen: Bindung Gerät → Kind steht im Bestand selbst (`geraete`), keine eigene
+Datei; je Kind auf einem Gerät eine eigene Kennung, weil Auswertung, Tutor und Kopplung daran hängen; Wechsel mit
+Neuladen der Seite; im Zweifel getrennt statt vermischt.
+1.28 lief am 28.12. auf dem Tablet, Lernstand vollständig (Foto: Level 10, 39 Sterne, 7 gemeistert).
+
 ## Erkenntnisse
 - Feste Testports (8796–8799) stießen mit anderen Diensten auf dem Rechner zusammen → `testhilfe.freier_port()`.
 - `smoke_test` lief in 280 s nicht durch → auf sechs Prozesse verteilt, weiter alle 121 Pakete, rund 73 s.
