@@ -447,10 +447,36 @@ def zuordnung():
          nimm("c3", "Lexi", 1), nimm("c3", "Alex", 1)]
     for d in (home / "stand").glob("*.json"):
         if "b2" * 8 in d.read_text(): d.write_text("{kaputt")
-    r += [nimm("a1", "Alex", 907), nimm("d4", "Dora", 5)]
+    r += [nimm("c3", "Lexi", 2), nimm("d4", "Dora", 5)]          # wer seinen Stand kennt, merkt vom kaputten nichts
     return r
+def nach_umbenennung():
+    """Gegenprüfung 28.12.2026: Der frei gewordene Name darf nicht zum alten Stand führen."""
+    import tempfile as _tf
+    home = Path(_tf.mkdtemp())
+    def nimm(dev, name, xp, umbenannt=False):
+        try: return abgleich.stand_aufnehmen(home, {"v": 1, "dev": dev * 8, "name": name, "erst": True, "umbenannt": umbenannt,
+                                                    "eigen": {"xp": xp}, "stand": {}})["profile"]["xp"]
+        except abgleich.AnderesKind: return "anderes Kind"
+    r = [nimm("a1", "Alex", 900), nimm("a2", "Alex", 5)]
+    datei = next((home / "stand").glob("*.json")); b = _json.loads(datei.read_text())
+    for g in b["geraete"].values(): g.pop("name")                     # Bestand von vor 1.29
+    datei.write_text(_json.dumps(b))
+    r += [nimm("a1", "Bea", 900, True), nimm("a1", "Bea", 900), nimm("a2", "Alex", 6),   # beide Geräte bleiben zusammen
+          nimm("b3", "Alex", 7), nimm("b4", "Bea", 8),                                   # andere Kinder: eigene Stände
+          nimm("a1", "Alex", 900, True), nimm("c5", "Bea", 9, True), nimm("c5", "Cleo", 9),
+          nimm("a1", "Dora", 901, True), nimm("a2", "Dora", 6, True), len(list((home / "stand").glob("*.json")))]
+    return r
+def zurueck():
+    import tempfile as _tf
+    home = Path(_tf.mkdtemp())
+    nimm = lambda dev, name, xp, u=False: abgleich.stand_aufnehmen(home, {"v": 1, "dev": dev * 8, "name": name, "umbenannt": u,
+                                                                         "eigen": {"xp": xp}, "stand": {}})["profile"]["xp"]
+    return [nimm("a1", "Alex", 900), nimm("a1", "Lexi", 900, True), nimm("a1", "Alex", 900, True), nimm("a2", "Alex", 5)]
+pruefe_f(lambda: nach_umbenennung() == [900, 905, 905, 905, 906, 7, 8, "anderes Kind", "anderes Kind", 9, 907, 907, 4],
+         "Nach dem Umbenennen führt kein Name mehr in den Stand")
+pruefe_f(lambda: zurueck() == [900, 900, 900, 905], "Zurückbenannt: neue Geräte finden wieder hinein")
 pruefe_f(lambda: zuordnung() == [900, 40, "anderes Kind", 40, "anderes Kind", "anderes Kind", "anderes Kind",
-                                 905, 906, 907, 1, "anderes Kind", 907, "unlesbar"], "Gerät bleibt bei seinem Kind")
+                                 905, 906, "anderes Kind", 1, "anderes Kind", 2, "unlesbar"], "Gerät bleibt bei seinem Kind")
 
 print()
 print(f"{N - len(FEHLER)}/{N} Prüfungen bestanden")

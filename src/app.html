@@ -834,7 +834,30 @@ function ausRoh(raw){
 }
 let WECHSEL = false;             // Kindwechsel läuft: S gehört ab jetzt nicht mehr in den Speicher
 let gespeichert = 0;             // zählt jede Änderung; der Abgleich erkennt daran, ob unterwegs geübt wurde
-const save = () => { if(WECHSEL) return; gespeichert++; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} };
+/* Im Browser kann ein zweites Fenster noch das vorige Kind zeigen. Es darf den
+   Stand des jetzigen nie überschreiben: KIND_AKTIV sagt, wessen Stand unter KEY liegt. */
+const KIND_AKTIV = KEY + ".aktiv", KIND_ABLAGE = KEY + ".kind.";
+let aktiv = "";
+const save = () => {
+  if(WECHSEL) return;
+  gespeichert++;
+  try{
+    const dort = localStorage.getItem(KIND_AKTIV);
+    if(aktiv && dort && dort !== aktiv){ WECHSEL = true; location.reload(); return; }
+    if(aktiv !== S.dev){ localStorage.setItem(KIND_AKTIV, S.dev); aktiv = S.dev; }
+    localStorage.setItem(KEY, JSON.stringify(S));
+  }catch(e){}
+};
+/* Beim Start: Wer spielt, hat keine abgelegte Fassung mehr. Eine alte bliebe
+   sonst liegen und käme nach „Alles löschen“ als veralteter Stand zurück. */
+function kindStart(){
+  try{
+    if((JSON.parse(localStorage.getItem(KEY)) || {}).dev !== S.dev) return;
+    localStorage.setItem(KIND_AKTIV, S.dev); aktiv = S.dev;
+    localStorage.removeItem(KIND_ABLAGE + S.dev);
+  }catch(e){}
+}
+kindStart();
 
 /* D6.2: Paket-Fassung (rev). build/build.py hasht den Aufgabeninhalt jedes
    Pakets (8 Hex-Zeichen, siehe rev_von()) und bettet ihn als u.rev ein. Weicht
@@ -1478,7 +1501,9 @@ async function syncNow(leise){
         // S.log.ev. Der Avatar-Name des Fuchses (S.avatar.name) bleibt davon
         // getrennt und erreicht diese Ladung weiterhin nie.
         // mehr: es folgen weitere Häppchen — der Tutor wartet auf das letzte.
-        v:1, dev:S.dev, ev:paket, mehr:S.log.ev.length > paket.length, name:(S.profile.name||"").slice(0,18),
+        v:1, dev:S.dev, ev:paket, mehr:S.log.ev.length > paket.length, 
+                             // Ein neuer Name erst, wenn der Abgleich ihn angenommen hat.
+                             name:((S.sync.umbenannt || STAND.kind) && S.sync.name || S.profile.name || "").slice(0,18),
                              stats:{answers:S.stats.answers, lost:S.log.lost,
                                     offen:DATA.units.filter(u => ((S.units[u.id]||{}).stars||0) < 2)
                                                      .map(u => u.id)}}, {signal:ctl.signal});
@@ -1746,10 +1771,10 @@ async function syncStand(sofort){
    Jedes Kind hat einen eigenen Spielstand, auch auf einem gemeinsamen Gerät.
    Der Stand, der gerade nicht spielt, liegt unter KIND_ABLAGE + Kennung im
    Speicher. Jedes Kind hat eine eigene Gerätekennung und wird einmal von den
-   Eltern verbunden: So bleiben auch Auswertung, Tutor und Zeitkonto getrennt.
+   Eltern verbunden: So bleiben auch Auswertung und Zeitkonto getrennt. Der
+   Tutorplan und die Elternwünsche gelten im Dienst noch für alle Geräte.
    Gewechselt wird mit einem Neustart der Seite, damit nichts vom vorigen Kind
    im Arbeitsspeicher bleibt. */
-const KIND_ABLAGE = KEY + ".kind.";
 let kindFrage = "", kindHinweis = "";
 const nameKurz = n => String(n || "").replace(/\s+/g, " ").trim().slice(0, 18).trim();
 const gleicherName = (a, b) => nameKurz(a).toLocaleLowerCase("de") === nameKurz(b).toLocaleLowerCase("de");
@@ -1785,9 +1810,12 @@ function kindWechsel(dev, name){
     }
     localStorage.setItem(ablage, alt);
     if(localStorage.getItem(ablage) !== alt) throw new Error("nicht gespeichert");
+    // Erst der Merker: Ab hier schreibt kein anderes Fenster mehr den alten Stand.
+    localStorage.setItem(KIND_AKTIV, JSON.parse(neu).dev);
     localStorage.setItem(KEY, neu);
-    if(localStorage.getItem(KEY) !== neu){ localStorage.setItem(KEY, alt); throw new Error("nicht gespeichert"); }
+    if(localStorage.getItem(KEY) !== neu) throw new Error("nicht gespeichert");
   }catch(e){
+    try{ localStorage.setItem(KIND_AKTIV, S.dev); aktiv = S.dev; localStorage.setItem(KEY, alt); localStorage.removeItem(ablage); }catch(x){}
     kindFrage = ""; kindHinweis = "Der Wechsel hat nicht geklappt. Dein Spielstand ist unverändert."; render();
     return false;
   }
@@ -1802,16 +1830,23 @@ function kindNameFertig(){
   kindFrage = ""; kindHinweis = "";
   const da = name && kinderHier().find(k => gleicherName(k.name, name));
   if(!name) kindHinweis = "Schreib zuerst einen Namen.";
-  else if(!S.profile.name || gleicherName(name, S.profile.name)){ S.profile.name = name; save(); }
+  else if(!S.profile.name || gleicherName(name, S.profile.name)){
+    // Der Dienst unterscheidet „Anna  Lena“ und „Anna Lena“: dann ist es für ihn ein neuer Name.
+    if(S.sync.basis && S.profile.name.trim().length !== name.length){
+      S.sync.name = S.sync.name || S.profile.name; S.sync.umbenannt = true;
+    }
+    S.profile.name = name; save();
+  }
   else if(da) return kindWechsel(da.dev);
   else kindFrage = name;
   render();
 }
 function kindUmbenennen(){
   if(!kindFrage) return;
-  if(!S.sync.name && S.sync.basis) S.sync.name = S.profile.name;
+  const hatStand = !!S.sync.basis || S.profile.xp > 0 || Object.keys(S.skills).length > 0;
+  if(!S.sync.name && hatStand) S.sync.name = S.profile.name;
   S.profile.name = kindFrage; kindFrage = "";
-  S.sync.umbenannt = !!S.sync.basis && !gleicherName(S.sync.name, S.profile.name);
+  S.sync.umbenannt = hatStand && !gleicherName(S.sync.name, S.profile.name);
   save(); render(); syncStand(true).catch(() => {});
 }
 function kindNameZurueck(){
@@ -2920,9 +2955,10 @@ VIEWS.settings = () =>
 
     <div class="card">
       <h3>Von vorn anfangen</h3>
-      <div class="muted" style="margin:6px 0 10px">Löscht den kompletten Fortschritt.</div>
+      <div class="muted" style="margin:6px 0 10px">Löscht den kompletten Fortschritt${S.profile.name ? " von " + esc(S.profile.name) : ""}${
+        kinderHier().length ? ". Die Spielstände der anderen Kinder bleiben" : ""}.</div>
       <button class="btn" onclick="if(confirm('Wirklich alles löschen?')){
-          S=freshState(); GEF.taufeSpaeter=false; GEF.nameSpaeter=false; GEF.nachfrage=null; GEF.blase=false;
+          localStorage.removeItem(KIND_ABLAGE + S.dev); S=freshState(); GEF.taufeSpaeter=false; GEF.nameSpaeter=false; GEF.nachfrage=null; GEF.blase=false;
           save(); go('home')}">
         🗑️ Alles löschen</button>
     </div>`;

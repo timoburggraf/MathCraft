@@ -48,7 +48,7 @@ Freigabepunkte: Ausrollen nach /opt/mathcraft per `sudo` durch Timo (ein Befehl,
 Fehler (nachgestellt): Ein Gerät mit fremdem Fortschritt, umbenannt auf den Namen eines anderen Kindes, schrieb seinen Stand
 in dessen Konto. Fertig, wenn: `build/kinder_test.py` grün (Handy und Tablet, echter Dienst), Gegenprüfung ohne Blocker,
 1.29 ausgerollt und auf dem Tablet. Entscheidungen: Bindung Gerät → Kind steht im Bestand selbst (`geraete`), keine eigene
-Datei; je Kind auf einem Gerät eine eigene Kennung, weil Auswertung, Tutor und Kopplung daran hängen; Wechsel mit
+Datei; je Kind auf einem Gerät eine eigene Kennung, weil Auswertung und Kopplung daran hängen (Tutorplan und Elternwünsche sind noch für alle gemeinsam); Wechsel mit
 Neuladen der Seite; im Zweifel getrennt statt vermischt.
 1.28 lief am 28.12. auf dem Tablet, Lernstand vollständig (Foto: Level 10, 39 Sterne, 7 gemeistert).
 

@@ -538,20 +538,24 @@ def stand_lesen(pfad):
 
 
 def _zuordnen(ordner, gid, hash_, umbenannt):
-    """(Datei, Bestand) des Kindes, zu dem dieses Gerät gehört.
+    """(Datei, Bestand, Zieldatei) des Kindes, zu dem dieses Gerät gehört.
 
     Beim ersten Kontakt entscheidet der Spielername, danach die Bindung: Ein
     Gerät bleibt in dem Bestand, in dem seine Kennung steht. Meldet es sich
     unter einem anderen Namen, wird nichts angenommen — sonst flösse der Stand
     des einen Kindes in den des anderen (nachgestellt am 28.12.2026). Ausnahme:
     Die App sagt ausdrücklich, dass nur der Name wechselt (umbenannt), und
-    niemand sonst heißt so. Ein neues Gerät mit diesem Namen beginnt trotzdem
-    einen eigenen Stand: lieber einmal getrennt als je vermischt.
+    niemand sonst heißt so.
+
+    Ein umbenannter Bestand zieht in eine Datei um, die zu keinem Namen passt:
+    Ein neues Gerät kommt dann weder unter dem alten noch unter dem neuen Namen
+    hinein, sondern beginnt einen eigenen Stand. Lieber einmal getrennt als je
+    vermischt. Heißt das Kind wieder wie am Anfang ("ur"), zieht er zurück.
     Ein unlesbarer fremder Bestand bricht ab; ohne ihn ist nichts zu beweisen."""
     ziel = ordner / f"{hash_}.json"
     bestand = stand_lesen(ziel)
     if gid in bestand["geraete"]:
-        return ziel, bestand
+        return ziel, bestand, ziel
     heimat = []
     for datei in sorted(ordner.glob("*.json")):
         if datei != ziel:
@@ -559,13 +563,21 @@ def _zuordnen(ordner, gid, hash_, umbenannt):
             if gid in b["geraete"]:
                 heimat.append((datei, b))
     if not heimat:
-        return ziel, bestand
+        # Ein Stand mit Fortschritt, der gerade erst diesen Namen bekam, gehört nicht zu dem Kind, das schon so heißt.
+        if umbenannt and ziel.exists():
+            raise AnderesKind("Name vergeben")
+        return ziel, bestand, ziel
     for datei, b in heimat:
         if b["geraete"][gid].get("name") == hash_:      # Umbenennung schon angenommen
-            return datei, b
-    if umbenannt and not ziel.exists():
-        return heimat[0]
-    raise AnderesKind("Name vergeben" if umbenannt else "anderes Kind")
+            return datei, b, datei
+    if not umbenannt or ziel.exists() or len(heimat) > 1:
+        raise AnderesKind("Name vergeben" if umbenannt else "anderes Kind")
+    datei, b = heimat[0]
+    b.setdefault("ur", datei.stem)
+    for g in b["geraete"].values():
+        g.setdefault("name", b["ur"])      # die übrigen Geräte dürfen beim alten Namen bleiben
+    fremd = hashlib.sha256(f"umbenannt:{b['ur']}:{gid}".encode("utf-8")).hexdigest()
+    return datei, b, ziel if hash_ == b["ur"] else ordner / f"{fremd}.json"
 
 
 def stand_aufnehmen(home, m, jetzt=None):
@@ -594,7 +606,7 @@ def stand_aufnehmen(home, m, jetzt=None):
         try:
             fcntl.flock(sperre, fcntl.LOCK_EX)
             try:
-                datei, bestand = _zuordnen(ordner, str(m.get("dev")), hash_, m.get("umbenannt") is True)
+                datei, bestand, ziel = _zuordnen(ordner, str(m.get("dev")), hash_, m.get("umbenannt") is True)
             except (ValueError, KeyError, TypeError, AttributeError) as e:
                 raise RuntimeError("gemeinsamer Stand unlesbar") from e
             neu, ergebnis = aufnehmen(bestand, m, jetzt_ms)   # prüft die Meldung vor jedem Schreiben
@@ -610,6 +622,8 @@ def stand_aufnehmen(home, m, jetzt=None):
             if datei.exists() and not tages.exists():
                 _sicher_schreiben(tages, bestand)
             _sicher_schreiben(datei, neu)
+            if ziel != datei:
+                datei.replace(ziel)
         finally:
             os.close(sperre)
     return ergebnis

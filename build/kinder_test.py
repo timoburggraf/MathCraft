@@ -108,7 +108,35 @@ def ablauf(fassung):
             t("Umbenannt: derselbe Stand, beide Geräte gleich", alex.evaluate(XP) == zweit.evaluate(XP) == 910, [alex.evaluate(XP), zweit.evaluate(XP)])
             lexi, f4 = G.geraet(b, dienst, "Lexi", app); G.abgleich(lexi)
             t("Ein neues Gerät mit diesem Namen bekommt nicht Alex' Stand", lexi.evaluate(XP) == 0, lexi.evaluate(XP))
-            t("Drei Stände im Dienst", len(list((dienst.zustand / "stand").glob("*.json"))) == 3)
+            neu_alex, f5 = G.geraet(b, dienst, "Alex", app); G.ueben(neu_alex, 0, 1, 25); G.abgleich(neu_alex); G.abgleich(alex)
+            t("Ein anderes Kind bekommt den alten Namen, aber nicht den Stand", [neu_alex.evaluate(XP), alex.evaluate(XP)] == [25, 910], [neu_alex.evaluate(XP), alex.evaluate(XP)])
+
+            # Nie abgeglichener Stand, umbenannt auf ein Kind, das es schon gibt
+            frei, f6 = G.geraet(b, dienst, "Carl", app); G.ueben(frei, 0, 20, 900, level=4)
+            nennen(frei, "Bea"); frei.click("button:has-text('Nein, Carl heißt jetzt Bea')"); frei.wait_for_timeout(700); G.abgleich(bea)
+            t("Umbenennen vor dem ersten Abgleich vermischt nichts", bea.evaluate(XP) == 65 and frei.evaluate("() => STAND.kind"), bea.evaluate(XP))
+
+            # „Alles löschen“ nach einem Wechsel: keine veraltete Fassung kommt zurück
+            t("Wer spielt, hat keine abgelegte Fassung", alex.evaluate("() => localStorage.getItem(KIND_ABLAGE + S.dev) === null && kinderHier().map(k => k.name).join() === 'Bea'"),
+              alex.evaluate("() => kinderHier()"))
+            alex.on("dialog", lambda d: d.accept())
+            alex.evaluate("() => go('settings')"); alex.click("button:has-text('Alles löschen')"); alex.wait_for_timeout(300)
+            t("„Alles löschen“ löscht dieses Kind und nur dieses", alex.evaluate("() => S.profile.xp === 0 && kinderHier().map(k => k.name).join() === 'Bea'"), alex.evaluate("() => kinderHier()"))
+
+            # Zweites Fenster im Browser zeigt noch das vorige Kind
+            f_a = b.new_context().new_page(); T.ohne_dienst(f_a); f_a.goto(app.as_uri()); f_a.wait_for_timeout(300)
+            f_a.evaluate("() => { S.profile.name = 'Alex'; S.profile.xp = 100; S.avatar.getauft = true; save(); }")
+            f_b = f_a.context.new_page(); T.ohne_dienst(f_b); f_b.goto(app.as_uri()); f_b.wait_for_timeout(300)
+            f_a.evaluate("() => kindWechsel('', 'Bea')"); f_a.wait_for_timeout(600); f_a.evaluate("() => { S.profile.xp = 77; save(); }")
+            f_b.evaluate("() => { S.settings.sound = false; save(); }"); f_b.wait_for_timeout(600)
+            r = [f_b.evaluate("() => [S.profile.name, S.profile.xp]"), f_a.evaluate("() => JSON.parse(localStorage.getItem(KEY)).profile.xp"), f_a.evaluate("() => kinderHier().map(k => [k.name, k.xp])")]
+            t("Zweites Fenster überschreibt das neue Kind nicht", r == [["Bea", 77], 77, [["Alex", 100]]], r)
+            r = f_a.evaluate("""() => { const s = Storage.prototype.setItem, d = kinderHier()[0].dev; let n = 0;
+              Storage.prototype.setItem = function(k, v){ if(k === KEY && !n++) throw new Error('voll'); return s.call(this, k, v); };
+              const ok = kindWechsel(d); Storage.prototype.setItem = s; save();
+              return [ok, S.profile.xp, JSON.parse(localStorage.getItem(KEY)).profile.xp, kinderHier().length]; }""")
+            t("Speicher voll beim zweiten Schreiben: alles wie vorher", r == [False, 77, 77, 1], r)
+            f1 = f1 + f5 + f6
             t("keine JS-Fehler", not (f1 + f2 + f3 + f4), (f1 + f2 + f3 + f4)[:2])
             b.close()
     except Exception as e:

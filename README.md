@@ -187,7 +187,10 @@ eigenen mit eigener Gerätekennung; die Eltern verbinden ihn einmal über die El
 
 Der Heim-Dienst sichert das ab (`_zuordnen` in `tutor/abgleich.py`): Beim ersten Kontakt entscheidet der Name, danach
 bleibt ein Gerät bei seinem Kind. Meldet es sich unter einem anderen Namen, antwortet er mit 409 und nimmt nichts an.
-Heißt ein Kind nur anders, sagt die App das ausdrücklich dazu; ein *neues* Gerät richtet man dann mit dem alten Namen ein.
+Heißt ein Kind nur anders, sagt die App das ausdrücklich dazu. In einen umbenannten Stand kommt kein neues Gerät mehr
+hinein, weder unter dem alten noch unter dem neuen Namen: Es könnte ein anderes Kind sein. Soll eines dazukommen, das
+Kind auf seinem bisherigen Gerät kurz zurückbenennen, das neue unter diesem Namen abgleichen, dann beide umbenennen.
+Der Tutorplan und die Elternwünsche gelten im Dienst noch für alle Geräte gemeinsam.
 
 ---
 
